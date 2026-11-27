@@ -11,7 +11,7 @@ SA.Rings = (function () {
       // Fadil's concept (2026-11-27): start at the mountain strip, thread
       // the winding valley squeezed between the ridges, land at home field.
       name: 'VALLEY RUN', sub: 'Mountain strip to home field through the winding pass',
-      par: 260, wind: 7, from: 'B', to: 'A',
+      par: 260, wind: 7, from: 'B', to: 'A', atmo: 'morning',
       rings: [
         [-1620, 215, -950], [-1280, 240, -1180], [-680, 180, -980], [-350, 150, -650],
         [-140, 140, -380], [-200, 120, 50], [-260, 110, 480], [-120, 95, 950], [0, 75, 1250],
@@ -24,7 +24,7 @@ SA.Rings = (function () {
     },
     {
       name: 'RING RUN', sub: 'Daylight circuit of the whole archipelago',
-      par: 210, wind: 4, from: 'A', to: 'A',
+      par: 210, wind: 4, from: 'A', to: 'A', atmo: 'midday',
       rings: [
         [0, 185, 600], [350, 260, -300], [900, 200, -1100], [1500, 260, -1750],
         [2050, 220, -1900], [1600, 180, -800], [900, 240, 100], [-450, 200, 800],
@@ -33,7 +33,7 @@ SA.Rings = (function () {
     },
     {
       name: 'LIGHTHOUSE RUN', sub: 'Low and fast around the north rocks',
-      par: 160, wind: 8, from: 'A', to: 'A',
+      par: 160, wind: 8, from: 'A', to: 'A', atmo: 'golden',
       rings: [
         [-80, 130, 420], [700, 230, -600], [1300, 170, -1400], [2050, 200, -1900],
         [1500, 150, -2300], [500, 210, -2350], [-400, 430, -2400], [150, 260, -2150],
@@ -42,7 +42,7 @@ SA.Rings = (function () {
     },
     {
       name: 'VOLCANO STORM', sub: 'High circuit in gusty wind over the crater',
-      par: 190, wind: 13, from: 'A', to: 'A',
+      par: 190, wind: 13, from: 'A', to: 'A', atmo: 'storm',
       rings: [
         [-100, 180, 300], [-700, 540, -500], [-1350, 930, -1450], [-1750, 560, -2100],
         [-800, 755, -1900], [-200, 430, -900], [-700, 600, 100], [-1500, 300, 800],
