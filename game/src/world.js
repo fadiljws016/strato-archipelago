@@ -301,8 +301,40 @@ SA.World = (function () {
       t.anisotropy = 4;
       return t;
     }
-    const grassTex = loadTex('grass_diff.jpg', 330, 330);
-    const grassNor = loadTex('grass_nor.jpg', 330, 330, false);
+    const grassTex = loadTex('grass_diff.jpg', 250, 250);
+    const grassNor = loadTex('grass_nor.jpg', 250, 250, false);
+    // Tileable value-noise texture generated in code (no asset):
+    // sampled in the terrain shader at world scales so the ground
+    // gets organic earth mottling + grain that no tiling can grid.
+    const noiseTex = (function () {
+      const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S;
+      const g = cv.getContext('2d'), img = g.createImageData(S, S);
+      const grids = [];
+      for (let oct = 0; oct < 4; oct++) {
+        const n = 4 << oct, gr = new Float32Array(n * n);
+        for (let i = 0; i < n * n; i++) gr[i] = hash2(i * 0.37, oct * 9.1);
+        grids.push({ n: n, gr: gr, amp: 1 / (oct + 1) });
+      }
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        let v = 0, tot = 0;
+        for (const L of grids) {
+          const fx = x / S * L.n, fy = y / S * L.n;
+          const ix = Math.floor(fx) % L.n, iy = Math.floor(fy) % L.n;
+          const tx = fx - Math.floor(fx), ty = fy - Math.floor(fy);
+          const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+          const g00 = L.gr[iy * L.n + ix], g10 = L.gr[iy * L.n + (ix + 1) % L.n];
+          const g01 = L.gr[((iy + 1) % L.n) * L.n + ix], g11 = L.gr[((iy + 1) % L.n) * L.n + (ix + 1) % L.n];
+          v += ((g00 + (g10 - g00) * sx) * (1 - sy) + (g01 + (g11 - g01) * sx) * sy) * L.amp;
+          tot += L.amp;
+        }
+        const p = (y * S + x) * 4, b = Math.max(0, Math.min(255, (v / tot) * 255));
+        img.data[p] = img.data[p + 1] = img.data[p + 2] = b; img.data[p + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+      const t = new THREE.CanvasTexture(cv);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      return t;
+    })();
     const rockTex = loadTex('rock_diff.jpg', 1, 1);
     const asphaltTex = loadTex('asphalt_diff.jpg', 1, 26);
     const asphaltNor = loadTex('asphalt_nor.jpg', 1, 26, false);
@@ -331,6 +363,7 @@ SA.World = (function () {
     const tCols = [];
     const cSand = new THREE.Color(0xb3a077), cGrass = new THREE.Color(0x57683d),
       cForest = new THREE.Color(0x33502e), cRock = new THREE.Color(0x8d867c),
+      cDirt = new THREE.Color(0x6f5c40),
       cSnow = new THREE.Color(0xe8ecec), cSea = new THREE.Color(0x155e75), tmp = new THREE.Color();
     for (let i = 0; i < tp.count; i++) {
       const x = tp.getX(i), z = tp.getZ(i);
@@ -367,6 +400,13 @@ SA.World = (function () {
       }
       else if (h > 60) tmp.copy(cGrass).lerp(cForest, smoothstep(60, 130, h));
       else tmp.copy(cGrass).lerp(cForest, fbm(x * 0.004, z * 0.004));
+      // bare-earth patches on flattish ground (Fadil 2026-11-27:
+      // colour AND texture like real soil, not a smooth green lawn):
+      // patchy dirt showing through the grass, ~90 m organic blobs
+      if (h >= 7 && slope <= 0.55) {
+        const dp = fbm(x * 0.011 + 31, z * 0.011 + 7);
+        if (dp > 0.56) tmp.lerp(cDirt, smoothstep(0.56, 0.74, dp) * 0.5);
+      }
       tCols.push(tmp.r, tmp.g, tmp.b);
     }
     tGeo.setAttribute('color', new THREE.Float32BufferAttribute(tCols, 3));
@@ -374,20 +414,27 @@ SA.World = (function () {
     // Photo terrain: grass photo as the base map (vertex colours stay as
     // the macro tint), and a slope splat in the shader swaps in the rock
     // photo on steep faces, projected sideways so cliffs don't stretch.
-    const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: grassTex, bumpMap: grassNor, bumpScale: 0.7 });
+    const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: grassTex, bumpMap: grassNor, bumpScale: 1.15 });
     terrainMat.onBeforeCompile = function (sh) {
       sh.uniforms.rockMap = { value: rockTex };
+      sh.uniforms.noiseMap = { value: noiseTex };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = position; vWNorm = normal;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;\nuniform sampler2D rockMap;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;\nuniform sampler2D rockMap;\nuniform sampler2D noiseMap;')
         .replace('#include <map_fragment>', [
           '#include <map_fragment>',
           // world-scale detail sample of the same grass photo breaks
           // the visible tiling grid (the "kotak-kotak" quilt)
           'vec3 gDet = texture2D(map, vWPos.xz * 0.013).rgb;',
           'diffuseColor.rgb *= 0.80 + 0.40 * gDet.g;',
+          // real-earth mottling: organic noise at ~250 m and ~22 m
+          // scales, independent of the texture tiles (Fadil: colour
+          // and texture like real soil, not a smooth lawn)
+          'float eMacro = texture2D(noiseMap, vWPos.xz * 0.004).r;',
+          'float eGrain = texture2D(noiseMap, vWPos.xz * 0.045).r;',
+          'diffuseColor.rgb *= 0.78 + 0.30 * eMacro + 0.14 * eGrain;',
           'float rockW = smoothstep(0.30, 0.48, 1.0 - normalize(vWNorm).y);',
           // high ground reads as rock even where it is not steep
           'rockW = max(rockW, smoothstep(240.0, 430.0, vWPos.y) * 0.45);',
@@ -400,7 +447,11 @@ SA.World = (function () {
           'vec4 rockFine = texture2D(rockMap, ruvF);',
           'vec3 rockCol = mix(rockMac.rgb, rockDet.rgb, 0.55) * (0.82 + 0.36 * rockMac.g) * vec3(0.93, 0.89, 0.83);',
           'rockCol *= 0.88 + 0.24 * rockFine.g;',
-          'diffuseColor.rgb = mix(diffuseColor.rgb, rockCol, rockW);'
+          'diffuseColor.rgb = mix(diffuseColor.rgb, rockCol, rockW);',
+          // worn bare-earth patches where the macro noise peaks and
+          // the ground is not rock: brown soil showing through
+          'float dirtW = smoothstep(0.60, 0.78, eMacro) * (1.0 - rockW) * 0.45;',
+          'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.235, 0.155) * (0.8 + 0.4 * eGrain), dirtW);'
         ].join('\n'));
     };
     const terrain = new THREE.Mesh(tGeo, terrainMat);
