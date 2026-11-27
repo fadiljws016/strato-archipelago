@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strato Archipelago — Ring Runner</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#0b1622;
+    font-family:"Segoe UI", system-ui, Arial, sans-serif; color:#eaf4ff; }
+  #game-canvas { position:fixed; inset:0; display:block; }
+  .hidden { display:none !important; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:5; }
+  #hud-top { position:absolute; top:10px; left:50%; transform:translateX(-50%);
+    display:flex; gap:10px; align-items:stretch; }
+  .gauge-box { background:rgba(6,18,30,.72); border:1px solid rgba(120,200,255,.45);
+    border-radius:8px; padding:6px 12px 5px; text-align:center; min-width:76px;
+    box-shadow:0 0 14px rgba(0,120,200,.25) inset; }
+  .gauge-box .lbl { font-size:10px; letter-spacing:2px; color:#8fd0ff; }
+  .gauge-box .val { font-size:24px; font-weight:700; line-height:1.05; color:#fff;
+    font-variant-numeric:tabular-nums; }
+  .gauge-box .unit { font-size:10px; color:#9db8cc; }
+  #hud-left { position:absolute; left:12px; top:110px; display:flex; flex-direction:column; gap:8px; }
+  #hud-right { position:absolute; right:12px; top:110px; display:flex; flex-direction:column; gap:8px; align-items:flex-end; }
+  .pill { background:rgba(6,18,30,.72); border:1px solid rgba(120,200,255,.35); border-radius:8px;
+    padding:6px 10px; font-size:13px; font-variant-numeric:tabular-nums; }
+  .pill b { color:#ffd76a; }
+  #thr-wrap { width:150px; }
+  #thr-bar-bg { height:10px; background:#12283c; border-radius:5px; margin-top:4px; overflow:hidden; }
+  #thr-bar { height:100%; width:0%; background:linear-gradient(90deg,#2ea6ff,#ffd76a,#ff7b4d); }
+  #warn { position:absolute; top:96px; left:50%; transform:translateX(-50%);
+    font-size:26px; font-weight:800; letter-spacing:3px; color:#ff5347;
+    text-shadow:0 0 12px rgba(255,40,30,.8); }
+  #warn.gearwarn { color:#ffb347; text-shadow:0 0 12px rgba(255,160,40,.8); font-size:20px; }
+  #msg { position:absolute; bottom:150px; left:50%; transform:translateX(-50%);
+    font-size:21px; font-weight:600; color:#fff; text-shadow:0 2px 8px #000; text-align:center; }
+  #msg small { display:block; font-size:14px; color:#bfe2ff; font-weight:400; }
+  #ring-arrow { position:absolute; top:38%; left:50%; transform:translate(-50%,-50%);
+    font-size:34px; color:#ffd76a; text-shadow:0 0 10px rgba(255,190,60,.9); }
+  #minimap { background:rgba(6,18,30,.72); border:1px solid rgba(120,200,255,.35); border-radius:8px; }
+  #cockpit-gauges { position:absolute; left:50%; bottom:0; transform:translateX(-50%); }
+
+  /* ---------- Screens ---------- */
+  .screen { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; background:radial-gradient(ellipse at 50% 35%,
+    rgba(10,30,52,.25), rgba(4,10,18,.78)); text-align:center; }
+  .screen h1 { font-size:54px; margin:0 0 2px; letter-spacing:4px; color:#fff;
+    text-shadow:0 4px 24px rgba(0,140,255,.65); }
+  .screen h2 { font-size:19px; margin:0 0 26px; font-weight:400; color:#a9d6ff; letter-spacing:2px; }
+  .btn { pointer-events:auto; cursor:pointer; margin:5px; padding:13px 38px; font-size:18px;
+    font-weight:700; letter-spacing:1px; color:#06283f; background:linear-gradient(180deg,#ffe082,#ffb63d);
+    border:none; border-radius:9px; box-shadow:0 4px 16px rgba(0,0,0,.45); min-width:300px; }
+  .btn:hover { filter:brightness(1.1); }
+  .btn.alt { background:linear-gradient(180deg,#bfe6ff,#5fb2ef); color:#07263d; }
+  .panel { background:rgba(6,18,30,.85); border:1px solid rgba(120,200,255,.4); border-radius:12px;
+    padding:20px 30px; max-width:620px; text-align:left; font-size:15px; line-height:1.55; }
+  .panel table { border-collapse:collapse; margin:8px auto; }
+  .panel td { padding:3px 14px 3px 0; }
+  .panel td:first-child { color:#ffd76a; font-weight:700; white-space:nowrap; }
+  #results-panel td:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+  .stars { font-size:34px; color:#ffd76a; letter-spacing:6px; text-align:center; }
+</style>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="hud-top">
+    <div class="gauge-box"><div class="lbl">ALTITUDE</div><div class="val" id="h-alt">0</div><div class="unit">METRES</div></div>
+    <div class="gauge-box"><div class="lbl">SPEED</div><div class="val" id="h-spd">0</div><div class="unit">KNOTS</div></div>
+    <div class="gauge-box"><div class="lbl">HEADING</div><div class="val" id="h-hdg">000&deg;</div><div class="unit">MAGNETIC</div></div>
+    <div class="gauge-box"><div class="lbl">VERT SPEED</div><div class="val" id="h-vsi">0</div><div class="unit">M/S</div></div>
+  </div>
+  <div id="warn" class="hidden">STALL</div>
+  <div id="ring-arrow" class="hidden">&#10148;</div>
+  <div id="hud-left">
+    <div class="pill" id="h-mission">RING <b>0/12</b></div>
+    <div class="pill" id="h-timer">TIME <b>0:00.0</b></div>
+    <div class="pill" id="h-score">SCORE <b>0</b></div>
+    <div class="pill" id="h-wind">WIND <b>---</b></div>
+  </div>
+  <div id="hud-right">
+    <div class="pill" id="thr-wrap">THROTTLE <b id="h-thr">0%</b><div id="thr-bar-bg"><div id="thr-bar"></div></div></div>
+    <div class="pill" id="h-gear">GEAR <b>DOWN</b> &nbsp; FLAPS <b>1</b></div>
+    <div class="pill" id="h-cam">CAMERA <b>CHASE</b> &nbsp;(C)</div>
+    <canvas id="minimap" width="168" height="168"></canvas>
+  </div>
+  <div id="msg"></div>
+  <canvas id="cockpit-gauges" class="hidden" width="760" height="196"></canvas>
+</div>
+
+<div id="title-screen" class="screen">
+  <h1>STRATO ARCHIPELAGO</h1>
+  <h2>RING RUNNER &mdash; AN ISLAND-HOPPING FLIGHT GAME</h2>
+  <button class="btn" id="btn-course">FLY THE RING COURSE</button>
+  <button class="btn alt" id="btn-free">FREE FLIGHT</button>
+  <button class="btn alt" id="btn-auto">AUTOPILOT DEMO</button>
+  <button class="btn alt" id="btn-how">HOW TO FLY</button>
+  <p style="color:#8fb8d8;font-size:13px;margin-top:22px">Take off, thread all 12 rings over the islands, then land back on the runway for a scored touchdown.</p>
+</div>
+
+<div id="how-screen" class="screen hidden">
+  <div class="panel">
+    <h2 style="text-align:center;color:#ffd76a;margin-top:0">HOW TO FLY</h2>
+    <table>
+      <tr><td>Shift / Ctrl</td><td>Throttle up / down</td></tr>
+      <tr><td>W / S or &uarr; / &darr;</td><td>Pitch nose down / up (stick)</td></tr>
+      <tr><td>A / D or &larr; / &rarr;</td><td>Roll &amp; turn</td></tr>
+      <tr><td>Q / E</td><td>Rudder nudge</td></tr>
+      <tr><td>G</td><td>Raise / lower landing gear</td></tr>
+      <tr><td>F</td><td>Cycle flaps 0 &rarr; 1 &rarr; 2 (slower stall, more drag)</td></tr>
+      <tr><td>B</td><td>Wheel brakes (on ground)</td></tr>
+      <tr><td>C</td><td>Chase / cockpit camera</td></tr>
+      <tr><td>R</td><td>Reset to runway</td></tr>
+      <tr><td>P</td><td>Pause</td></tr>
+    </table>
+    <p>Rotate at about <b>55 knots</b>. Below the stall speed the nose drops and the
+    aircraft sinks &mdash; add power and lower the nose. For landing: gear down, flaps 2,
+    cross the threshold near <b>60 knots</b>, sink rate under 3 m/s, inside the white
+    touchdown zone. The next ring always glows gold; the HUD arrow points to it.</p>
+  </div>
+  <button class="btn" id="btn-back">BACK</button>
+</div>
+
+<div id="results-screen" class="screen hidden">
+  <h1 id="res-title" style="font-size:40px">COURSE COMPLETE</h1>
+  <div class="panel" id="results-panel"></div>
+  <button class="btn" id="btn-again">FLY AGAIN</button>
+  <button class="btn alt" id="btn-menu">MAIN MENU</button>
+</div>
+
+<div id="pause-screen" class="screen hidden">
+  <h1 style="font-size:40px">PAUSED</h1>
+  <button class="btn" id="btn-resume">RESUME</button>
+  <button class="btn alt" id="btn-quit">MAIN MENU</button>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
+<script src="src/input.js"></script>
+<script src="src/world.js"></script>
+<script src="src/aircraft.js"></script>
+<script src="src/rings.js"></script>
+<script src="src/cockpit.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/hud.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
