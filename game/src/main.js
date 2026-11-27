@@ -426,7 +426,7 @@ window.SA = window.SA || {};
     st.speed = 55; st.throttle = 0.7; st.gearDown = false; st.gearTransit = 0;
     acModel.root.position.set(st.x, st.y, st.z);
     acModel.root.rotation.order = 'YXZ';
-    acModel.root.rotation.set(-st.pitch, st.yaw, -st.roll);
+    acModel.root.rotation.set(st.pitch, st.yaw, -st.roll);
     st.propSpin += 3.4;
     for (let i = 0; i < acModel.movers.props.length; i++) acModel.movers.props[i].group.rotation.z = st.propSpin * (i ? -1 : 1);
   }
@@ -463,7 +463,7 @@ window.SA = window.SA || {};
       acModel.root.position.set(st.x, st.y, st.z);
       acModel.root.rotation.order = 'YXZ';
       acModel.root.rotation.y = st.yaw;
-      acModel.root.rotation.x = -st.pitch;
+      acModel.root.rotation.x = st.pitch;
       acModel.root.rotation.z = -st.roll;
       // props read as a spinning disc in staged frames, not frozen crosses
       if (acModel.movers && acModel.movers.props) {
