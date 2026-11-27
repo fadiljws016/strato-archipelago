@@ -361,6 +361,7 @@ SA.World = (function () {
     tGeo.rotateX(-Math.PI / 2);
     const tp = tGeo.attributes.position;
     const tCols = [];
+    const hGrid = new Float32Array(tp.count);
     // Palette reworked 2026-11-27 (Fadil: ground still "kartun",
     // runway asphalt praised as near-real): the asphalt works because
     // the PHOTO carries the colour with a near-neutral multiplier.
@@ -375,6 +376,7 @@ SA.World = (function () {
     for (let i = 0; i < tp.count; i++) {
       const x = tp.getX(i), z = tp.getZ(i);
       const h = heightAt(x, z);
+      hGrid[i] = h;
       const hs = heightAt(x + 14, z) - h;
       const slope = Math.abs(hs) / 14;
       // mesh-only crag: steep faces get high-frequency break-up and
@@ -385,7 +387,7 @@ SA.World = (function () {
       // ±3.5 m steps at ~22 m wavelength were the chunky "kotak"
       // facets still visible on steep faces after the SEG raise
       if (slope > 0.4) yMesh = h + (ridged(x * 0.07, z * 0.07) - 0.5) * 3.5 * Math.min(1, (slope - 0.4) * 2);
-      else if (slope > 0.22) yMesh = h + (ridged(x * 0.02, z * 0.02) - 0.5) * 3 * Math.min(1, (slope - 0.22) * 3);
+      else if (slope > 0.22) yMesh = h + (ridged(x * 0.02, z * 0.02) - 0.5) * 4.5 * Math.min(1, (slope - 0.22) * 3);
       tp.setY(i, yMesh);
       if (h < 1.5) tmp.copy(cSea).lerp(cSand, smoothstep(-6, 1.5, h));
       else if (h < 7) tmp.copy(cSand);
@@ -418,6 +420,51 @@ SA.World = (function () {
     }
     tGeo.setAttribute('color', new THREE.Float32BufferAttribute(tCols, 3));
     tGeo.computeVertexNormals();
+    // Micro-relief shading baked from the heightfield ITSELF
+    // (Akmal's mountain brief §4, adapted): high-pass the terrain's
+    // own heights in two bands, soft-compressed (tanh, ±6 m micro),
+    // so gullies and ridges get their own light/shadow in the shader
+    // — the detail that stops a mountain reading as smooth "lumpur".
+    const reliefTex = (function () {
+      const RS = 512, sum = new Float32Array(RS * RS), cnt = new Float32Array(RS * RS);
+      const rowN = SEG + 1;
+      for (let i = 0; i < tp.count; i++) {
+        const col = i % rowN, row = Math.floor(i / rowN);
+        const px = Math.min(RS - 1, Math.floor((col / SEG) * RS));
+        const py = Math.min(RS - 1, Math.floor((row / SEG) * RS));
+        sum[py * RS + px] += hGrid[i]; cnt[py * RS + px] += 1;
+      }
+      function blur(src, r) {
+        const tmpA = new Float32Array(RS * RS), out = new Float32Array(RS * RS);
+        for (let y = 0; y < RS; y++) for (let x = 0; x < RS; x++) {
+          let s = 0, n = 0;
+          for (let k = -r; k <= r; k++) { const xx = x + k; if (xx < 0 || xx >= RS) continue; s += src[y * RS + xx]; n++; }
+          tmpA[y * RS + x] = s / n;
+        }
+        for (let y = 0; y < RS; y++) for (let x = 0; x < RS; x++) {
+          let s = 0, n = 0;
+          for (let k = -r; k <= r; k++) { const yy = y + k; if (yy < 0 || yy >= RS) continue; s += tmpA[yy * RS + x]; n++; }
+          out[y * RS + x] = s / n;
+        }
+        return out;
+      }
+      const cntB = blur(cnt, 3);
+      const hB3 = blur(sum, 3), hB12 = blur(sum, 12), cntB12 = blur(cnt, 12);
+      const cv = document.createElement('canvas'); cv.width = cv.height = RS;
+      const g2 = cv.getContext('2d'), img = g2.createImageData(RS, RS);
+      for (let p = 0; p < RS * RS; p++) {
+        const h0 = cnt[p] > 0 ? sum[p] / cnt[p] : 0;
+        const b3 = cntB[p] > 0.01 ? hB3[p] / cntB[p] : h0;
+        const b12 = cntB12[p] > 0.01 ? hB12[p] / cntB12[p] : h0;
+        const micro = Math.tanh((h0 - b3) / 6) * 0.5 + 0.5;
+        const mid = Math.tanh((b3 - b12) / 10) * 0.5 + 0.5;
+        img.data[p * 4] = micro * 255; img.data[p * 4 + 1] = mid * 255; img.data[p * 4 + 3] = 255;
+      }
+      g2.putImageData(img, 0, 0);
+      const t = new THREE.CanvasTexture(cv);
+      t.flipY = false;
+      return t;
+    })();
     // Photo terrain: grass photo as the base map (vertex colours stay as
     // the macro tint), and a slope splat in the shader swaps in the rock
     // photo on steep faces, projected sideways so cliffs don't stretch.
@@ -427,11 +474,12 @@ SA.World = (function () {
     terrainMat.onBeforeCompile = function (sh) {
       sh.uniforms.rockMap = { value: rockTex };
       sh.uniforms.noiseMap = { value: noiseTex };
+      sh.uniforms.reliefMap = { value: reliefTex };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = position; vWNorm = normal;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;\nuniform sampler2D rockMap;\nuniform sampler2D noiseMap;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;\nuniform sampler2D rockMap;\nuniform sampler2D noiseMap;\nuniform sampler2D reliefMap;')
         .replace('#include <map_fragment>', [
           '#include <map_fragment>',
           // world-scale detail sample of the same grass photo breaks
@@ -444,20 +492,31 @@ SA.World = (function () {
           'float eMacro = texture2D(noiseMap, vWPos.xz * 0.004).r;',
           'float eGrain = texture2D(noiseMap, vWPos.xz * 0.045).r;',
           'diffuseColor.rgb *= 0.78 + 0.30 * eMacro + 0.14 * eGrain;',
-          'float rockW = smoothstep(0.30, 0.48, 1.0 - normalize(vWNorm).y);',
+          // micro-relief from the heightfield itself (brief §4):
+          // gullies darken, ridges catch light, at world scale
+          'vec2 relS = texture2D(reliefMap, vWPos.xz / 8000.0 + 0.5).rg;',
+          'diffuseColor.rgb *= (0.84 + 0.32 * relS.r) * (0.90 + 0.20 * relS.g);',
+          // rock gate per the brief §6.2: enters at world nz 0.80,
+          // full at nz 0.48
+          'float rockW = smoothstep(0.20, 0.52, 1.0 - normalize(vWNorm).y);',
           // high ground reads as rock even where it is not steep —
           // strengthened: real mountains (Fadil reference photo) are
           // mostly exposed rock/scree up top, forest only low down
           'rockW = max(rockW, smoothstep(170.0, 360.0, vWPos.y) * 0.8);',
           'vec3 anW = abs(normalize(vWNorm));',
-          'vec2 ruvD = anW.x > anW.z ? vWPos.zy * 0.03 : vWPos.xz * 0.03;',
-          'vec2 ruvM = anW.x > anW.z ? vWPos.zy * 0.004 : vWPos.xz * 0.004;',
+          // triplanar octaves per the brief §6.2: 62 m + 17 m tiles
+          'vec2 ruvD = anW.x > anW.z ? vWPos.zy * 0.016 : vWPos.xz * 0.016;',
+          'vec2 ruvM = anW.x > anW.z ? vWPos.zy * 0.006 : vWPos.xz * 0.006;',
           'vec4 rockDet = texture2D(rockMap, ruvD);',
           'vec4 rockMac = texture2D(rockMap, ruvM);',
-          'vec2 ruvF = anW.x > anW.z ? vWPos.zy * 0.09 : vWPos.xz * 0.09;',
+          'vec2 ruvF = anW.x > anW.z ? vWPos.zy * 0.059 : vWPos.xz * 0.059;',
           'vec4 rockFine = texture2D(rockMap, ruvF);',
           'vec3 rockCol = mix(rockMac.rgb, rockDet.rgb, 0.55) * (0.82 + 0.36 * rockMac.g) * vec3(0.93, 0.89, 0.83);',
           'rockCol *= 0.88 + 0.24 * rockFine.g;',
+          // detail transfer (brief §6.3): the rock's crack detail
+          // modulates the ground colour on faces, so cliffs keep
+          // their colour but gain real rock texture — kills smear
+          'diffuseColor.rgb *= mix(1.0, 0.45 + 0.85 * rockDet.g, rockW * 0.9);',
           'diffuseColor.rgb = mix(diffuseColor.rgb, rockCol, rockW);',
           // scree band: brown-grey broken ground on the mid slopes,
           // the transition real mountains show between forest and rock
@@ -466,7 +525,23 @@ SA.World = (function () {
           // worn bare-earth patches where the macro noise peaks and
           // the ground is not rock: brown soil showing through
           'float dirtW = smoothstep(0.60, 0.78, eMacro) * (1.0 - rockW) * 0.45;',
-          'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.235, 0.155) * (0.8 + 0.4 * eGrain), dirtW);'
+          'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.235, 0.155) * (0.8 + 0.4 * eGrain), dirtW);',
+          // farmland patchwork on the destination plain (the valley
+          // floor in Fadil reference photo): ~85 m fields in varied
+          // greens/browns with darker borders, flat low ground only
+          // grid rotated ~20 deg and borders kept soft: real fields
+          // are irregular — a perfect axis grid reads as a board game
+          'vec2 fuv0 = vWPos.xz / 85.0;',
+          'vec2 fuv = vec2(fuv0.x * 0.94 - fuv0.y * 0.34, fuv0.x * 0.34 + fuv0.y * 0.94);',
+          'vec2 fcell = floor(fuv);',
+          'float fh = texture2D(noiseMap, (fcell + 0.5) * 0.0173).r;',
+          'vec3 fieldCol = mix(vec3(0.135, 0.175, 0.07), vec3(0.21, 0.20, 0.095), smoothstep(0.3, 0.7, fh));',
+          'fieldCol = mix(fieldCol, vec3(0.185, 0.145, 0.08), step(0.78, fh));',
+          'vec2 fpos = fract(fuv);',
+          'float fborder = min(min(fpos.x, 1.0 - fpos.x), min(fpos.y, 1.0 - fpos.y));',
+          'fieldCol *= 0.88 + 0.12 * smoothstep(0.0, 0.16, fborder);',
+          'float fMask = smoothstep(950.0, 550.0, distance(vWPos.xz, vec2(200.0, 2600.0))) * (1.0 - rockW) * smoothstep(60.0, 30.0, vWPos.y) * step(6.0, vWPos.y);',
+          'diffuseColor.rgb = mix(diffuseColor.rgb, fieldCol * (0.8 + 0.4 * eGrain), fMask * 0.48);'
         ].join('\n'));
     };
     const terrain = new THREE.Mesh(tGeo, terrainMat);
