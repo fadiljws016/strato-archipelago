@@ -122,7 +122,7 @@ SA.Cockpit = (function () {
       const a = -Math.PI / 2 + v * Math.PI * 2 / 10;
       g.fillText(String(v), x + Math.cos(a) * (r - 17), y + Math.sin(a) * (r - 17) + 4);
     }
-    const alt = Math.max(0, st.y - 12);
+    const alt = Math.max(0, st.y);
     const a100 = -Math.PI / 2 + ((alt % 1000) / 1000) * Math.PI * 2;
     needle(g, x, y, a100, r - 14, '#f5f2e8', 4);
     const a1000 = -Math.PI / 2 + ((alt % 10000) / 10000) * Math.PI * 2;

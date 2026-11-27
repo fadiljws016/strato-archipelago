@@ -23,7 +23,7 @@ SA.Hud = (function () {
   }
   function update(dt, st, game) {
     const KT = SA.Aircraft.KT;
-    refs['h-alt'].textContent = String(Math.max(0, Math.round(st.y - 12)));
+    refs['h-alt'].textContent = String(Math.max(0, Math.round(st.y)));
     refs['h-spd'].textContent = String(Math.round(st.speed * KT));
     let hdg = Math.round((-st.yaw * 180 / Math.PI) % 360);
     if (hdg < 0) hdg += 360;
