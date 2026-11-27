@@ -195,11 +195,16 @@ SA.Aircraft = (function () {
     if (airborne && agl < 8 && st.speed > stallSpeed * 0.8) targetVS += (8 - agl) * 0.16;
     st.vspeed += (targetVS - st.vspeed) * Math.min(1, dt * 2.6);
 
-    // integrate position along heading
+    // integrate position along heading. Wind moves the AIRFRAME only in
+    // the air: on the ground, tyre friction holds the aircraft — adding
+    // the wind unconditionally made a parked plane slide sideways at
+    // full wind speed before the player touched anything (Fadil, live
+    // playtest 2026-11-27).
     const fx = -Math.sin(st.yaw) * Math.cos(st.pitch);
     const fz = -Math.cos(st.yaw) * Math.cos(st.pitch);
-    let vx = fx * st.speed + (env.windX || 0);
-    let vz = fz * st.speed + (env.windZ || 0);
+    const windF = st.onGround ? 0 : 1;
+    let vx = fx * st.speed + (env.windX || 0) * windF;
+    let vz = fz * st.speed + (env.windZ || 0) * windF;
     st.x += vx * dt;
     st.z += vz * dt;
     st.y += st.vspeed * dt;
