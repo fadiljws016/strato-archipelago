@@ -29,8 +29,10 @@ SA.Input = (function () {
 
   return {
     setEnabled: function (v) { enabled = !!v; },
-    // pitch stick: +1 = pull with S/Down (nose up), -1 = push with W/Up (nose down)
-    pitch: function () { return axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']); },
+    // pitch: +1 = nose up with W/Up, -1 = nose down with S/Down.
+    // (Was flight-stick style, W = push down; Fadil's live playtest
+    // 2026-11-27: "kebalik" — he expects W to climb, S to descend.)
+    pitch: function () { return axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']); },
     roll: function () { return axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']); },
     rudder: function () { return axis(['KeyQ'], ['KeyE']); },
     throttleHeld: function () {
