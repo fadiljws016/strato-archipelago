@@ -129,8 +129,8 @@ window.SA = window.SA || {};
   function startGame(mode, auto) {
     game.mode = mode; game.auto = !!auto;
     game.state = 'playing';
-    if (mode === 'course') { rings.load(game.courseIdx); setWind(rings.course); }
-    else { rings.load(0); setWind(null); scene.traverse(function () {}); }
+    if (mode === 'course') { rings.load(game.courseIdx); setWind(rings.course); if (world.setAtmosphere) world.setAtmosphere(rings.course.atmo || 'morning'); }
+    else { rings.load(0); setWind(null); if (world.setAtmosphere) world.setAtmosphere('morning'); scene.traverse(function () {}); }
     // hide rings in free flight by moving the group far below is not possible;
     // free flight simply does not score them and they stay as scenery gates.
     resetToRunway();
@@ -447,7 +447,8 @@ window.SA = window.SA || {};
     world.update(dt, game.wind.dir);
     // shadow frustum follows the aircraft so shadows stay crisp
     if (world.sun) {
-      world.sun.position.set(st.x - 950, st.y + 780, st.z - 340);
+      const so = world.sunOffset || { x: -950, y: 780, z: -340 };
+      world.sun.position.set(st.x + so.x, st.y + so.y, st.z + so.z);
       world.sun.target.position.set(st.x, st.y, st.z);
       world.sun.target.updateMatrixWorld();
     }
