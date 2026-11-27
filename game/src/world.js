@@ -320,10 +320,11 @@ SA.World = (function () {
     scene.add(ocean);
 
     // Terrain mesh from heightAt, vertex-coloured by height/slope.
-    // SEG 448 (was 256): finer cells so slopes shade smoothly instead
-    // of showing the mesh grid (Fadil 2026-11-27: "masih banyak kotak
-    // kotak nya keliatan, perhalus semua permukaannya").
-    const SEG = 448, SIZE = WORLD + 1600;
+    // SEG 576 (was 256, then 448): finer cells so slopes shade
+    // smoothly instead of showing the mesh grid (Fadil 2026-11-27:
+    // "masih banyak kotak kotak nya keliatan, perhalus semua
+    // permukaannya" — and then: apply it EVERYWHERE).
+    const SEG = 576, SIZE = WORLD + 1600;
     const tGeo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
     tGeo.rotateX(-Math.PI / 2);
     const tp = tGeo.attributes.position;
@@ -340,8 +341,11 @@ SA.World = (function () {
       // moderate slopes a medium-frequency roll, so walls and distant
       // silhouettes shade like broken rock; collision keeps heightAt
       let yMesh = h;
-      if (slope > 0.4) yMesh = h + (ridged(x * 0.045, z * 0.045) - 0.5) * 7 * Math.min(1, (slope - 0.4) * 2);
-      else if (slope > 0.22) yMesh = h + (ridged(x * 0.013, z * 0.013) - 0.5) * 5 * Math.min(1, (slope - 0.22) * 3);
+      // amplitudes softened + frequency raised (2026-11-27): the old
+      // ±3.5 m steps at ~22 m wavelength were the chunky "kotak"
+      // facets still visible on steep faces after the SEG raise
+      if (slope > 0.4) yMesh = h + (ridged(x * 0.07, z * 0.07) - 0.5) * 3.5 * Math.min(1, (slope - 0.4) * 2);
+      else if (slope > 0.22) yMesh = h + (ridged(x * 0.02, z * 0.02) - 0.5) * 3 * Math.min(1, (slope - 0.22) * 3);
       tp.setY(i, yMesh);
       if (h < 1.5) tmp.copy(cSea).lerp(cSand, smoothstep(-6, 1.5, h));
       else if (h < 7) tmp.copy(cSand);
@@ -392,7 +396,10 @@ SA.World = (function () {
           'vec2 ruvM = anW.x > anW.z ? vWPos.zy * 0.004 : vWPos.xz * 0.004;',
           'vec4 rockDet = texture2D(rockMap, ruvD);',
           'vec4 rockMac = texture2D(rockMap, ruvM);',
+          'vec2 ruvF = anW.x > anW.z ? vWPos.zy * 0.09 : vWPos.xz * 0.09;',
+          'vec4 rockFine = texture2D(rockMap, ruvF);',
           'vec3 rockCol = mix(rockMac.rgb, rockDet.rgb, 0.55) * (0.82 + 0.36 * rockMac.g) * vec3(0.93, 0.89, 0.83);',
+          'rockCol *= 0.88 + 0.24 * rockFine.g;',
           'diffuseColor.rgb = mix(diffuseColor.rgb, rockCol, rockW);'
         ].join('\n'));
     };
