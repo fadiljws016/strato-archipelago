@@ -85,11 +85,16 @@ SA.World = (function () {
     h += gauss(x, z, 1250, 2350, 470) * 150;   // SE headland
     h += gauss(x, z, 1350, 1450, 460) * 160;   // E headland
     h += gauss(x, z, 1350, 800, 430) * 190;    // NE hill
-    // low land lift behind the home runway (Fadil 2026-11-27: tall
-    // buildings directly BEHIND the strip, not on the far shore) —
-    // raises the coast S of the field to ~10-16 m so the tower
-    // cluster has ground; tail at the strip itself is ~0.06 m.
-    h += gauss(x, z, 160, 2680, 400) * 15;
+    // Destination plain (Fadil 2026-11-27, reference image): the sea
+    // behind the home runway becomes FLAT LAND carrying the tower
+    // city, and a southern hill range closes the basin ring behind
+    // it — runway + city enclosed by hills. The plateau lift is
+    // broad and gentle; the strip flattening still pins the field
+    // to 12.0 and the lake carve (applied later) keeps the lake.
+    h += gauss(x, z, 450, 2750, 950) * 26;     // the plain itself
+    h += gauss(x, z, 500, 3450, 520) * 210;    // S range, behind the city
+    h += gauss(x, z, -500, 3200, 500) * 170;   // SW range
+    h += gauss(x, z, 1250, 3050, 480) * 180;   // SE range
     const land = smoothstep(0, 26, h);
     h += (fbm(x * 0.0016, z * 0.0016) - 0.5) * 46 * land;   // rolling detail
     h += (fbm(x * 0.012, z * 0.012) - 0.5) * 3.2 * land;     // fine detail
@@ -746,18 +751,20 @@ SA.World = (function () {
         town.add(win);
       }
     }
-    // Tower cluster directly behind the home runway (Fadil
-    // 2026-11-27, replacing the deleted shore cluster): tall
-    // buildings just past the south threshold, offset east of the
-    // extended centreline so the approach corridor stays clear.
-    for (let gx = -2; gx <= 2; gx++) {
-      for (let gz = -1; gz <= 1; gz++) {
-        if (hash2(gx * 4.3, gz * 8.1) < 0.15) continue;
-        const bx = 240 + gx * 62 + (hash2(gx * 3, gz) - 0.5) * 14;
-        const bz = 2680 + gz * 62 + (hash2(gz, gx * 3) - 0.5) * 14;
+    // Tower city on the plain behind the home runway (Fadil
+    // 2026-11-27, his reference image: a dense cluster of tall
+    // towers on flat land behind the strip, hills ringing behind
+    // them). The extended-centreline corridor (|x| < 95) stays
+    // clear so the south approach/departure path is unobstructed.
+    for (let gx = -5; gx <= 5; gx++) {
+      for (let gz = -2; gz <= 2; gz++) {
+        if (hash2(gx * 4.3, gz * 8.1) < 0.18) continue;
+        const bx = 150 + gx * 58 + (hash2(gx * 3, gz) - 0.5) * 14;
+        if (Math.abs(bx) < 95) continue;
+        const bz = 2740 + gz * 58 + (hash2(gz, gx * 3) - 0.5) * 14;
         const bh = heightAt(bx, bz);
         if (bh < 5) continue;
-        const hgt = 28 + hash2(bx * 1.7, bz) * 36;
+        const hgt = 26 + hash2(bx * 1.7, bz) * 44;
         buildingSpots.push({ x: bx, z: bz, y: bh, h: hgt, v: bi++ % 6, rot: (hash2(bz * 3, bx) - 0.5) * 0.35 });
         const b = new THREE.Mesh(new THREE.BoxGeometry(26, hgt, 26), M.building[bi % M.building.length]);
         b.position.set(bx, bh + hgt / 2 - 1, bz);
