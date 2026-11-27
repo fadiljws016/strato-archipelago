@@ -251,7 +251,10 @@ SA.Aircraft = (function () {
     model.root.position.set(st.x, st.y, st.z);
     model.root.rotation.order = 'YXZ';
     model.root.rotation.y = st.yaw;
-    model.root.rotation.x = -st.pitch;
+    // +pitch must raise the nose: forward is -Z, and R_x(+θ) lifts a
+    // -Z point upward. The old -st.pitch rendered the model nose-DOWN
+    // while the physics climbed (Fadil playtest 2026-11-27).
+    model.root.rotation.x = st.pitch;
     model.root.rotation.z = -st.roll;
     return st;
   }
