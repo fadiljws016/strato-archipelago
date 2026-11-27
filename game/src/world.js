@@ -74,6 +74,17 @@ SA.World = (function () {
     h += gauss(x, z, 120, -640, 480) * 260;  h += gauss(x, z, -560, -230, 540) * 300;
     h += gauss(x, z, -40, -1420, 520) * 320; h += gauss(x, z, -1090, -800, 540) * 300;
     h += gauss(x, z, -950, -1420, 560) * 340; h += gauss(x, z, -1620, -950, 520) * 260;
+    // destination basin ring (Fadil 2026-11-27, his sketch + reference
+    // image): the home field sits in an amphitheatre — hills ringing
+    // it W/S/E/NE with the valley mouth (N/NW) and the sea lane (S
+    // centre) left open. Tails at the southern-loop rings and the
+    // town verified ≤ ~2 m, so no ring clearance changes.
+    h += gauss(x, z, -1450, 1750, 450) * 170;  // W headland
+    h += gauss(x, z, -1100, 2650, 480) * 130;  // SW island hill
+    h += gauss(x, z, 150, 3350, 550) * 110;    // S backdrop island
+    h += gauss(x, z, 1250, 2350, 470) * 150;   // SE headland
+    h += gauss(x, z, 1350, 1450, 460) * 160;   // E headland
+    h += gauss(x, z, 1350, 800, 430) * 190;    // NE hill
     const land = smoothstep(0, 26, h);
     h += (fbm(x * 0.0016, z * 0.0016) - 0.5) * 46 * land;   // rolling detail
     h += (fbm(x * 0.012, z * 0.012) - 0.5) * 3.2 * land;     // fine detail
@@ -718,6 +729,31 @@ SA.World = (function () {
         const bh = heightAt(bx, bz);
         if (bh < 5) continue;
         const hgt = 10 + hash2(bx, bz) * 26;
+        buildingSpots.push({ x: bx, z: bz, y: bh, h: hgt, v: bi++ % 6, rot: (hash2(bz * 3, bx) - 0.5) * 0.35 });
+        const b = new THREE.Mesh(new THREE.BoxGeometry(26, hgt, 26), M.building[bi % M.building.length]);
+        b.position.set(bx, bh + hgt / 2 - 1, bz);
+        town.add(b);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(28, 2, 28), M.roof);
+        roof.position.set(bx, bh + hgt, bz); town.add(roof);
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(20, hgt * 0.7),
+          new THREE.MeshBasicMaterial({ color: 0xffd98c, transparent: true, opacity: 0.28 + hash2(bz, bx) * 0.3 }));
+        win.position.set(bx, bh + hgt / 2, bz - 13.2); win.rotation.y = Math.PI;
+        town.add(win);
+      }
+    }
+    // Destination city cluster (Fadil 2026-11-27, his sketch's blue
+    // box + reference image): a second block of buildings on the
+    // coastal rise SE of the home field — pure addition, nothing
+    // existing moves — so an arrival over the valley sees a town
+    // behind the runway inside the ring of basin hills.
+    for (let gx = -3; gx <= 3; gx++) {
+      for (let gz = -3; gz <= 2; gz++) {
+        if (hash2(gx * 5.7, gz * 9.3) < 0.22) continue;
+        const bx = 900 + gx * 58 + (hash2(gx * 3, gz) - 0.5) * 16;
+        const bz = 2300 + gz * 58 + (hash2(gz, gx * 3) - 0.5) * 16;
+        const bh = heightAt(bx, bz);
+        if (bh < 6) continue;
+        const hgt = 14 + hash2(bx * 1.7, bz) * 40;
         buildingSpots.push({ x: bx, z: bz, y: bh, h: hgt, v: bi++ % 6, rot: (hash2(bz * 3, bx) - 0.5) * 0.35 });
         const b = new THREE.Mesh(new THREE.BoxGeometry(26, hgt, 26), M.building[bi % M.building.length]);
         b.position.set(bx, bh + hgt / 2 - 1, bz);
