@@ -894,6 +894,53 @@ SA.World = (function () {
     boat(1050, 1250, 0xc23b2e); boat(300, 1450, 0x2e6bc2); boat(1500, -1400, 0xe8e4da);
     boat(-800, 2100, 0x3fae6a); boat(900, -400, 0xd98f2e);
 
+    // Living world (variety stage 2, Fadil 2026-11-27): bird flocks
+    // circling thermals + a smoke column over the volcano crater.
+    // Birds: body + two wing planes on pivots, flap in update().
+    out.flocks = [];
+    (function buildBirds() {
+      const birdMat = new THREE.MeshLambertMaterial({ color: 0x23282c });
+      const centres = [
+        { x: 150, y: 165, z: 900, r: 120 },   // valley mouth thermal
+        { x: -30, y: 95, z: 1235, r: 85 },    // over the lake
+        { x: 600, y: 205, z: 900, r: 140 }    // over the town shoulder
+      ];
+      centres.forEach(function (c, fi) {
+        const flock = { c: c, birds: [] };
+        for (let i = 0; i < 7; i++) {
+          const g = new THREE.Group();
+          const body = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.3, 1.7), birdMat);
+          g.add(body);
+          const wl = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.06, 0.55), birdMat);
+          wl.geometry.translate(-0.95, 0, 0); wl.position.x = -0.15; g.add(wl);
+          const wr = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.06, 0.55), birdMat);
+          wr.geometry.translate(0.95, 0, 0); wr.position.x = 0.15; g.add(wr);
+          scene.add(g);
+          flock.birds.push({ g: g, wl: wl, wr: wr, ph: i * 0.9 + fi * 2.1, rr: c.r * (0.75 + (i % 4) * 0.14), dy: (i % 3) * 7 - 7, sp: 0.05 + (i % 3) * 0.008 });
+        }
+        out.flocks.push(flock);
+      });
+    })();
+    // Volcano smoke: recycled sprite pool rising from the crater,
+    // growing and fading; drift +x on the prevailing wind.
+    out.smoke = [];
+    (function buildSmoke() {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+      const g2 = cv.getContext('2d');
+      const grad = g2.createRadialGradient(64, 64, 4, 64, 64, 62);
+      grad.addColorStop(0, 'rgba(80,76,72,0.7)');
+      grad.addColorStop(0.6, 'rgba(92,88,84,0.36)');
+      grad.addColorStop(1, 'rgba(100,96,92,0)');
+      g2.fillStyle = grad; g2.fillRect(0, 0, 128, 128);
+      const tex = new THREE.CanvasTexture(cv);
+      for (let i = 0; i < 26; i++) {
+        const m = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false });
+        const sp = new THREE.Sprite(m);
+        scene.add(sp);
+        out.smoke.push({ sp: sp, age: i / 26 });
+      }
+    })();
+
     // Blender world assets: swap fallback town/trees for the modelled ones.
     if (THREE.GLTFLoader) {
       new THREE.GLTFLoader().load('assets/worldassets.glb', function (gltf) {
@@ -992,6 +1039,28 @@ SA.World = (function () {
         b.g.position.z = b.cz + Math.sin(a) * b.r;
         b.g.rotation.y = -a;
         b.g.position.y = 0.4 + Math.sin(t * 0.9 + b.ph) * 0.25;
+      }
+      // birds: circle the thermal, flap, bob
+      for (let f = 0; f < out.flocks.length; f++) {
+        const fl = out.flocks[f];
+        for (let i = 0; i < fl.birds.length; i++) {
+          const bd = fl.birds[i];
+          const a = bd.ph + t * bd.sp * 6;
+          bd.g.position.set(fl.c.x + Math.cos(a) * bd.rr, fl.c.y + bd.dy + Math.sin(t * 0.8 + bd.ph) * 3, fl.c.z + Math.sin(a) * bd.rr);
+          bd.g.rotation.y = -a - Math.PI / 2 + Math.PI;
+          const flap = Math.sin(t * 9 + bd.ph * 3) * 0.55;
+          bd.wl.rotation.z = flap; bd.wr.rotation.z = -flap;
+        }
+      }
+      // volcano smoke: age-loop each puff up the column
+      for (let i = 0; i < out.smoke.length; i++) {
+        const p = out.smoke[i];
+        p.age += dt / 16; if (p.age > 1) p.age -= 1;
+        const a = p.age;
+        p.sp.position.set(-1400 + a * 150 + Math.sin(a * 9 + i) * 8, 895 + a * 300, -1600 + a * 40);
+        const sc = 46 + a * 175;
+        p.sp.scale.set(sc, sc, 1);
+        p.sp.material.opacity = 0.5 * Math.sin(Math.min(1, a) * Math.PI);
       }
       if (out.beacon) out.beacon.rotation.y = t * 0.5;
       if (out.windsock) {
