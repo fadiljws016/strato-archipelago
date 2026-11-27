@@ -151,7 +151,7 @@ SA.Cockpit = (function () {
       const a = -Math.PI / 2 + v * Math.PI * 2 / 10;
       g.fillText(String(v), x + Math.cos(a) * (r - 14), y + Math.sin(a) * (r - 14) + 4);
     }
-    const alt = Math.max(0, st.y);
+    const alt = Math.max(0, st.y - 12);
     needle(g, x, y, -Math.PI / 2 + ((alt % 1000) / 1000) * Math.PI * 2, r - 12, '#f5f2e8', 3.4);
     needle(g, x, y, -Math.PI / 2 + ((alt % 10000) / 10000) * Math.PI * 2, (r - 12) * 0.6, '#ffb340', 2.6);
     g.fillStyle = '#05070a'; g.fillRect(x - r * 0.42, y + r * 0.34, r * 0.84, r * 0.3);
@@ -272,7 +272,7 @@ SA.Cockpit = (function () {
 
     // avionics stack (black units, lit displays)
     const ax = 486, aw = 128;
-    const units = [['COMM 1', '121.500', '#9fe8c8'], ['NAV 1', '110.30', '#9fe8c8'], ['XPDR', String(Math.round(Math.max(0, st.y))).padStart(4, '0'), '#ffb340']];
+    const units = [['COMM 1', '121.500', '#9fe8c8'], ['NAV 1', '110.30', '#9fe8c8'], ['XPDR', String(Math.round(Math.max(0, st.y - 12))).padStart(4, '0'), '#ffb340']];
     units.forEach(function (u, i) {
       const uy = 44 + i * 40;
       g.fillStyle = '#101214'; g.fillRect(ax, uy, aw, 34);

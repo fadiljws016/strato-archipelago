@@ -88,8 +88,8 @@ window.SA = window.SA || {};
     scene.add(g);
     return g;
   }
-  traffic.push({ g: buildTrafficPlane(0xd8d3c3), cx: 200, cz: -1200, r: 420, alt: 430, sp: 0.055, ph: 0 });
-  traffic.push({ g: buildTrafficPlane(0xb8563e), cx: -1500, cz: -1250, r: 350, alt: 680, sp: -0.07, ph: 2.4 });
+  traffic.push({ g: buildTrafficPlane(0xd8d3c3), cx: 900, cz: -500, r: 620, alt: 260, sp: 0.055, ph: 0 });
+  traffic.push({ g: buildTrafficPlane(0xb8563e), cx: -600, cz: 1300, r: 480, alt: 190, sp: -0.07, ph: 2.4 });
   function updateTraffic(t) {
     for (let i = 0; i < traffic.length; i++) {
       const tr = traffic[i];
@@ -116,10 +116,8 @@ window.SA = window.SA || {};
       st.x = sr.x + f.x * (sr.len / 2 - 130); st.z = sr.z + f.z * (sr.len / 2 - 130);
       st.yaw = sr.yaw + Math.PI;
     } else {
-      // Liwu strip: spawn at the east end, facing along the strip
-      // toward the gorge (the strip's own forward)
-      st.x = sr.x - f.x * (sr.len / 2 - 130); st.z = sr.z - f.z * (sr.len / 2 - 130);
-      st.yaw = sr.yaw;
+      st.x = sr.x; st.z = sr.z + 350;
+      st.yaw = 0;
     }
     st.y = SA.World.heightAt(st.x, st.z) + 2.12;
     st.pitch = 0; st.roll = 0; st.speed = 0; st.vspeed = 0;
@@ -234,7 +232,7 @@ window.SA = window.SA || {};
   const auto = { targetAlt: 0 };
   // valley centreline (mirrors world.js VALLEY): the autopilot follows
   // it between rings so it stays inside the carved corridor
-  const VALLEY_LINE = [     [-2790, -950, 461],     [-2594, -1337, 368],     [-2272, -1201, 311],     [-1664, -1247, 268],     [-1348, -1303, 285],     [-1152, -1235, 224],     [-956, -1231, 213],     [-756, -1283, 218],     [-551, -1280, 180],     [-355, -1506, 238],     [-144, -1685, 317],     [87, -1627, 165],     [283, -1197, 263],     [479, -1248, 150],     [675, -917, 125],     [871, -1137, 106],     [1067, -1164, 96],     [1263, -1147, 89],     [1460, -1155, 136],     [1656, -1080, 149],     [1852, -905, 128],     [2048, 10, 88],     [2244, -162, 76],     [2440, 189, 160],     [2636, 56, 247]   ];
+  const VALLEY_LINE = [[0, 1350, 14], [-260, 480, 30], [-140, -380, 58], [-680, -980, 88], [-1280, -1180, 122], [-1830, -820, 152]];
   function valleyAhead(x, z, ahead) {
     let bi = 0, bt = 0, bd = Infinity;
     for (let i = 0; i < VALLEY_LINE.length - 1; i++) {
@@ -287,7 +285,7 @@ window.SA = window.SA || {};
       if (game.time - auto.ringSince > 30) {
         wantSpeed = 41;
         const arr = rings.course.rings;
-        const pv = nr.index > 0 ? arr[nr.index - 1] : [startRunway().x, 260, startRunway().z];
+        const pv = nr.index > 0 ? arr[nr.index - 1] : [startRunway().x, 120, startRunway().z];
         let ax = nr.x - pv[0], az = nr.z - pv[2];
         const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
         const apx = nr.x - ax * 190, apz = nr.z - az * 190;

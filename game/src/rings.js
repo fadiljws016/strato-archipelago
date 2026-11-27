@@ -8,59 +8,48 @@ window.SA = window.SA || {};
 SA.Rings = (function () {
   const COURSES = [
     {
-      // The Liwu course (2026-11-28): real Taroko-Liwu terrain (DEM +
-      // satellite drape). Take off from the valley strip, thread the
-      // river centreline west into the gorge, round the hairpin at the
-      // head, land back on the same strip. Ring heights DEM-measured:
-      // centre clearances 68/86/89/82/85/92/87/127 m.
-      name: 'LIWU RUN', sub: 'Valley strip up the gorge to the hairpin and back',
-      par: 230, wind: 6, from: 'A', to: 'A', atmo: 'morning',
+      // Fadil's concept (2026-11-27): start at the mountain strip, thread
+      // the winding valley squeezed between the ridges, land at home field.
+      name: 'VALLEY RUN', sub: 'Mountain strip to home field through the winding pass',
+      par: 260, wind: 7, from: 'B', to: 'A', atmo: 'morning',
       rings: [
-        [-638, 255, -1267],
-        [-1025, 292, -1255],
-        [-1401, 382, -1289],
-        [-1795, 430, -1241],
-        [-2194, 406, -1214],
-        [-2334, 700, -1520],
-        [-2425, 790, -1768],
-        [-2570, 580, -1395]
+        [-1620, 215, -950], [-1280, 240, -1180], [-680, 180, -980], [-350, 150, -650],
+        // Rings 6-8 = low slalom (variety stage 3, 2026-11-27): weave
+        // east-west hugging the valley floor, then climb the loop.
+        // Clearances vs heightAt: 47 / 48 / 52 m.
+        [-140, 140, -380], [-90, 102, 50], [-320, 92, 480], [-120, 78, 950], [0, 75, 1250],
+        // Southern loop (added 2026-11-27, Fadil playtest: course felt
+        // too short/monotonous): climb the east shoulder over the town,
+        // long west traverse across the lake mouth, then descend home.
+        // Ring heights node-measured vs heightAt: clearances 63/63/63 m.
+        [420, 165, 1450], [620, 205, 1080], [-700, 200, 1350]
       ]
     },
     {
-      name: 'LIWU EAST', sub: 'Down the lower valley and back',
-      par: 170, wind: 4, from: 'A', to: 'A', atmo: 'midday',
+      name: 'RING RUN', sub: 'Daylight circuit of the whole archipelago',
+      par: 210, wind: 4, from: 'A', to: 'A', atmo: 'midday',
       rings: [
-        [89, 245, -1629],
-        [677, 205, -919],
-        [1265, 169, -1149],
-        [1854, 208, -907],
-        [2442, 240, 187]
+        [0, 185, 600], [350, 260, -300], [900, 200, -1100], [1500, 260, -1750],
+        [2050, 220, -1900], [1600, 180, -800], [900, 305, 100], [-450, 168, 800],
+        [-600, 260, 1500], [-1400, 320, 600], [-450, 330, -700], [-200, 140, 900]
       ]
     },
     {
-      name: 'GORGE DASH', sub: 'The tight upper half, low and fast',
-      par: 180, wind: 8, from: 'A', to: 'A', atmo: 'golden',
+      name: 'LIGHTHOUSE RUN', sub: 'Low and fast around the north rocks',
+      par: 160, wind: 8, from: 'A', to: 'A', atmo: 'golden',
       rings: [
-        [-1401, 382, -1289],
-        [-1795, 430, -1241],
-        [-2194, 406, -1214],
-        [-2334, 700, -1520],
-        [-2425, 790, -1768],
-        [-2570, 580, -1395]
+        [-80, 130, 420], [700, 230, -600], [1300, 95, -1400], [2050, 200, -1900],
+        [1500, 150, -2300], [500, 210, -2350], [-400, 430, -2400], [150, 260, -2150],
+        [-60, 130, -60]
       ]
     },
     {
-      name: 'LIWU STORM', sub: 'The full gorge run in gusty storm wind',
-      par: 230, wind: 13, from: 'A', to: 'A', atmo: 'storm',
+      name: 'VOLCANO STORM', sub: 'High circuit in gusty wind over the crater',
+      par: 190, wind: 13, from: 'A', to: 'A', atmo: 'storm',
       rings: [
-        [-638, 255, -1267],
-        [-1025, 292, -1255],
-        [-1401, 382, -1289],
-        [-1795, 430, -1241],
-        [-2194, 406, -1214],
-        [-2334, 700, -1520],
-        [-2425, 790, -1768],
-        [-2570, 580, -1395]
+        [-100, 180, 300], [-700, 540, -500], [-1350, 930, -1450], [-1750, 560, -2100],
+        [-800, 755, -1900], [-200, 430, -900], [-700, 600, 100], [-1500, 140, 800],
+        [-2100, 265, 1350], [-1100, 180, 1100], [-300, 130, 800]
       ]
     }
   ];
@@ -90,7 +79,7 @@ SA.Rings = (function () {
         const m = new THREE.Mesh(geo, mats.todo);
         m.position.set(r[0], r[1], r[2]);
         // face the ring toward the previous point (or the start runway)
-        const from = i === 0 ? (course.from === 'B' ? [-240, 200, -1395] : [-240, 200, -1395]) : course.rings[i - 1];
+        const from = i === 0 ? (course.from === 'B' ? [-1920, 215, -760] : [0, 40, 1950]) : course.rings[i - 1];
         m.lookAt(from[0], from[1], from[2]);
         group.add(m);
         meshes.push(m);

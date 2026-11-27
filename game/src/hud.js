@@ -23,7 +23,7 @@ SA.Hud = (function () {
   }
   function update(dt, st, game) {
     const KT = SA.Aircraft.KT;
-    refs['h-alt'].textContent = String(Math.max(0, Math.round(st.y)));
+    refs['h-alt'].textContent = String(Math.max(0, Math.round(st.y - 12)));
     refs['h-spd'].textContent = String(Math.round(st.speed * KT));
     let hdg = Math.round((-st.yaw * 180 / Math.PI) % 360);
     if (hdg < 0) hdg += 360;
@@ -75,12 +75,12 @@ SA.Hud = (function () {
     const cv = refs['minimap'];
     if (!cv) return;
     const g = cv.getContext('2d');
-    const S = cv.width, HALF = 2900;
+    const S = cv.width, HALF = 3200;
     function px(x) { return (x + HALF) / (2 * HALF) * S; }
     function pz(z) { return (z + HALF) / (2 * HALF) * S; }
-    g.fillStyle = '#0a1f2e'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#0d2f47'; g.fillRect(0, 0, S, S);
     // land blobs sampled from the real height function, coarse grid
-    g.fillStyle = '#2e5d3a';
+    g.fillStyle = '#3f7040';
     for (let gx = 0; gx < 24; gx++) {
       for (let gz = 0; gz < 24; gz++) {
         const wx = -HALF + gx * (2 * HALF / 24) + 66;
@@ -91,7 +91,7 @@ SA.Hud = (function () {
     // runway
     g.strokeStyle = '#e8e8e8'; g.lineWidth = 2;
     g.beginPath();
-    g.moveTo(px(-240 - 329), pz(-1395 + 120)); g.lineTo(px(-240 + 329), pz(-1395 - 120)); g.stroke();
+    g.moveTo(px(0), pz(1950 - 450)); g.lineTo(px(0), pz(1950 + 450)); g.stroke();
     // rings
     if (game.rings && game.rings.course) {
       const rings = game.rings.course.rings;

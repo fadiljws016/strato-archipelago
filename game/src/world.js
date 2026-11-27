@@ -6,41 +6,18 @@
 window.SA = window.SA || {};
 
 SA.World = (function () {
-  const WORLD = 5576;                 // playable span in metres
-  const RUNWAY = { id: 'A', x: -240, z: -1395, y: 178.6, len: 700, wid: 50, yaw: 1.92 }; // Liwu valley strip: real DEM bench 160 m from the river (pad search 2026-11-28)
+  const WORLD = 6400;                 // playable span in metres
+  const RUNWAY = { id: 'A', x: 0, z: 1950, y: 12, len: 900, wid: 45, yaw: 0 }; // faces north (-Z); centre moved south 2026-11-27 so the threshold sits BACK from the valley-mouth lip, not on it (Fadil)
   // Mountain strip at the head of the valley (Fadil's point-to-point concept,
   // 2026-11-27): land here / take off from here, thread the winding pass
   // between the ridges, land at the other field.
-  const RUNWAY_B = { id: 'B', x: -240, z: -1395, y: 178.6, len: 700, wid: 50, yaw: 1.92 }; // same physical strip as A in the Liwu world
+  const RUNWAY_B = { id: 'B', x: -1920, z: -760, y: 152, len: 820, wid: 44, yaw: 2.15 };
   // Valley centreline: [x, z, floorY] — carved into the terrain, flanked by
   // ridge peaks in rawHeight, so the route is squeezed between mountains.
   const VALLEY = [
-    [-2790, -950, 461],
-    [-2594, -1337, 368],
-    [-2272, -1201, 311],
-    [-1664, -1247, 268],
-    [-1348, -1303, 285],
-    [-1152, -1235, 224],
-    [-956, -1231, 213],
-    [-756, -1283, 218],
-    [-551, -1280, 180],
-    [-355, -1506, 238],
-    [-144, -1685, 317],
-    [87, -1627, 165],
-    [283, -1197, 263],
-    [479, -1248, 150],
-    [675, -917, 125],
-    [871, -1137, 106],
-    [1067, -1164, 96],
-    [1263, -1147, 89],
-    [1460, -1155, 136],
-    [1656, -1080, 149],
-    [1852, -905, 128],
-    [2048, 10, 88],
-    [2244, -162, 76],
-    [2440, 189, 160],
-    [2636, 56, 247]
-  ]
+    [0, 1350, 14], [-260, 480, 30], [-140, -380, 58],
+    [-680, -980, 88], [-1280, -1180, 122], [-1830, -820, 152]
+  ];
   function fwdOf(rw) { return { x: -Math.sin(rw.yaw), z: -Math.cos(rw.yaw) }; }
 
   // --- deterministic value noise -------------------------------------------
@@ -165,39 +142,26 @@ SA.World = (function () {
                  (1 - smoothstep(rw.len / 2 + 55, rw.len / 2 + 260, Math.abs(u)));
     return flat > 0 ? h * (1 - flat) + rw.y * flat : h;
   }
-  // DEM heightfield (Taroko-Liwu, terrarium z15 via SA.DEM): bilinear
-  // sample of the packed 512^2 grid; outside the crop the edge height
-  // continues (clamp), so the world never ends in a void.
-  let demGrid = null;
-  function demSample(x, z) {
-    if (!demGrid) {
-      if (!window.SA || !SA.DEM) return rawHeight(x, z);
-      const bin = atob(SA.DEM.b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      demGrid = new Float32Array(SA.DEM.n * SA.DEM.n);
-      for (let i = 0; i < demGrid.length; i++) demGrid[i] = (bytes[i * 2] | (bytes[i * 2 + 1] << 8)) / 65535 * SA.DEM.scale;
-    }
-    const n = SA.DEM.n, ext = SA.DEM.extent;
-    const cf = Math.max(0, Math.min(n - 1.001, (x + ext / 2) / ext * (n - 1)));
-    const rf = Math.max(0, Math.min(n - 1.001, (z + ext / 2) / ext * (n - 1)));
-    const c0 = Math.floor(cf), r0 = Math.floor(rf), fc = cf - c0, fr = rf - r0;
-    const a = demGrid[r0 * n + c0], b = demGrid[r0 * n + c0 + 1];
-    const c = demGrid[(r0 + 1) * n + c0], d = demGrid[(r0 + 1) * n + c0 + 1];
-    return a + (b - a) * fc + (c - a) * fr + (a - b - c + d) * fc * fr;
-  }
   function heightAt(x, z) {
-    let h = demSample(x, z);
-    // pin the strip bench exactly (mesh and physics share this). The
-    // feather matches the flattening already baked into the DEM
-    // (~90 m): the old wide flattenTo apron would shelf out the whole
-    // valley floor along the strip axis.
-    const f = fwdOf(RUNWAY);
-    const dx = x - RUNWAY.x, dz = z - RUNWAY.z;
-    const u = dx * f.x + dz * f.z, v = dx * -f.z + dz * f.x;
-    const pin = (1 - smoothstep(RUNWAY.wid / 2 + 8, RUNWAY.wid / 2 + 62, Math.abs(v))) *
-                (1 - smoothstep(RUNWAY.len / 2 + 8, RUNWAY.len / 2 + 72, Math.abs(u)));
-    if (pin > 0) h = h * (1 - pin) + RUNWAY.y * pin;
+    let h = rawHeight(x, z);
+    // carve the winding valley between the ridges
+    const vi = valleyInfo(x, z);
+    if (vi.d < 330) {
+      const w = (1 - smoothstep(150, 330, vi.d)) * 0.94;
+      const target = vi.floor + (fbm(x * 0.01, z * 0.01) - 0.5) * 3;
+      h = h + (target - h) * w;
+    }
+    // flatten both runway strips and their shoulders
+    h = flattenTo(h, x, z, RUNWAY);
+    h = flattenTo(h, x, z, RUNWAY_B);
+    // lake basin at the valley mouth: a gentle bowl so the shoreline
+    // meets the water cleanly
+    const ldx = (x - LAKE.x) / (LAKE.rx * 1.35), ldz = (z - LAKE.z) / (LAKE.rz * 1.35);
+    const ld = ldx * ldx + ldz * ldz;
+    if (ld < 1) {
+      const w = (1 - smoothstep(0.45, 1.0, ld)) * 0.92;
+      h = h + ((LAKE.y - 1.2) - h) * w;
+    }
     return h;
   }
   function runwayLocal(rw, x, z) {
@@ -378,9 +342,6 @@ SA.World = (function () {
     const leavesTex = loadTex('canopy_diff.jpg', 1, 1);
     const concreteTex = loadTex('concrete_diff.jpg', 2, 2);
     const waterNor = loadTex('water_nor.png', 150, 150, false);
-    const drapeTex = new THREE.TextureLoader().load('assets/tex/drape_liiwu.jpg');
-    drapeTex.encoding = THREE.sRGBEncoding;
-    drapeTex.anisotropy = 8;
 
     // Ocean
     const ocean = new THREE.Mesh(
@@ -395,7 +356,7 @@ SA.World = (function () {
     // smoothly instead of showing the mesh grid (Fadil 2026-11-27:
     // "masih banyak kotak kotak nya keliatan, perhalus semua
     // permukaannya" — and then: apply it EVERYWHERE).
-    const SEG = 512, SIZE = WORLD;
+    const SEG = 576, SIZE = WORLD + 1600;
     const tGeo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
     tGeo.rotateX(-Math.PI / 2);
     const tp = tGeo.attributes.position;
@@ -425,8 +386,8 @@ SA.World = (function () {
       // amplitudes softened + frequency raised (2026-11-27): the old
       // ±3.5 m steps at ~22 m wavelength were the chunky "kotak"
       // facets still visible on steep faces after the SEG raise
-      // (no procedural crag displacement in the Liwu world: the DEM
-      // carries its own real relief, mesh = physics = heightAt)
+      if (slope > 0.4) yMesh = h + (ridged(x * 0.07, z * 0.07) - 0.5) * 3.5 * Math.min(1, (slope - 0.4) * 2);
+      else if (slope > 0.22) yMesh = h + (ridged(x * 0.02, z * 0.02) - 0.5) * 4.5 * Math.min(1, (slope - 0.22) * 3);
       tp.setY(i, yMesh);
       if (h < 1.5) tmp.copy(cSea).lerp(cSand, smoothstep(-6, 1.5, h));
       else if (h < 7) tmp.copy(cSand);
@@ -455,7 +416,6 @@ SA.World = (function () {
         const dp = fbm(x * 0.011 + 31, z * 0.011 + 7);
         if (dp > 0.56) tmp.lerp(cDirt, smoothstep(0.56, 0.74, dp) * 0.5);
       }
-      tmp.setRGB(1, 1, 1); // Liwu: the satellite drape carries the colour
       tCols.push(tmp.r, tmp.g, tmp.b);
     }
     tGeo.setAttribute('color', new THREE.Float32BufferAttribute(tCols, 3));
@@ -510,22 +470,78 @@ SA.World = (function () {
     // photo on steep faces, projected sideways so cliffs don't stretch.
     // material colour 0x808080 compensates the strong sun so the
     // photo tones land near their real values instead of blowing out
-    const terrainMat = new THREE.MeshLambertMaterial({ map: drapeTex, color: 0xa6a6a6 });
-    // Micro-relief shading from the heightfield itself (brief S4,
-    // adapted): the reliefTex above is baked from THIS terrain's
-    // heights, so gullies darken and ridges catch light on the steep
-    // faces where the top-down drape stretches — photo stays in charge.
+    const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: grassTex, bumpMap: grassNor, bumpScale: 1.15, color: 0x808080 });
     terrainMat.onBeforeCompile = function (sh) {
+      sh.uniforms.rockMap = { value: rockTex };
+      sh.uniforms.noiseMap = { value: noiseTex };
       sh.uniforms.reliefMap = { value: reliefTex };
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = position;');
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = position; vWNorm = normal;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform sampler2D reliefMap;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;\nuniform sampler2D rockMap;\nuniform sampler2D noiseMap;\nuniform sampler2D reliefMap;')
         .replace('#include <map_fragment>', [
           '#include <map_fragment>',
-          'vec2 relS = texture2D(reliefMap, vWPos.xz / 5576.0 + 0.5).rg;',
-          'diffuseColor.rgb *= (0.82 + 0.36 * relS.r) * (0.90 + 0.20 * relS.g);'
+          // world-scale detail sample of the same grass photo breaks
+          // the visible tiling grid (the "kotak-kotak" quilt)
+          'vec3 gDet = texture2D(map, vWPos.xz * 0.013).rgb;',
+          'diffuseColor.rgb *= 0.80 + 0.40 * gDet.g;',
+          // real-earth mottling: organic noise at ~250 m and ~22 m
+          // scales, independent of the texture tiles (Fadil: colour
+          // and texture like real soil, not a smooth lawn)
+          'float eMacro = texture2D(noiseMap, vWPos.xz * 0.004).r;',
+          'float eGrain = texture2D(noiseMap, vWPos.xz * 0.045).r;',
+          'diffuseColor.rgb *= 0.78 + 0.30 * eMacro + 0.14 * eGrain;',
+          // micro-relief from the heightfield itself (brief §4):
+          // gullies darken, ridges catch light, at world scale
+          'vec2 relS = texture2D(reliefMap, vWPos.xz / 8000.0 + 0.5).rg;',
+          'diffuseColor.rgb *= (0.84 + 0.32 * relS.r) * (0.90 + 0.20 * relS.g);',
+          // rock gate per the brief §6.2: enters at world nz 0.80,
+          // full at nz 0.48
+          'float rockW = smoothstep(0.20, 0.52, 1.0 - normalize(vWNorm).y);',
+          // high ground reads as rock even where it is not steep —
+          // strengthened: real mountains (Fadil reference photo) are
+          // mostly exposed rock/scree up top, forest only low down
+          'rockW = max(rockW, smoothstep(170.0, 360.0, vWPos.y) * 0.8);',
+          'vec3 anW = abs(normalize(vWNorm));',
+          // triplanar octaves per the brief §6.2: 62 m + 17 m tiles
+          'vec2 ruvD = anW.x > anW.z ? vWPos.zy * 0.016 : vWPos.xz * 0.016;',
+          'vec2 ruvM = anW.x > anW.z ? vWPos.zy * 0.006 : vWPos.xz * 0.006;',
+          'vec4 rockDet = texture2D(rockMap, ruvD);',
+          'vec4 rockMac = texture2D(rockMap, ruvM);',
+          'vec2 ruvF = anW.x > anW.z ? vWPos.zy * 0.059 : vWPos.xz * 0.059;',
+          'vec4 rockFine = texture2D(rockMap, ruvF);',
+          'vec3 rockCol = mix(rockMac.rgb, rockDet.rgb, 0.55) * (0.82 + 0.36 * rockMac.g) * vec3(0.93, 0.89, 0.83);',
+          'rockCol *= 0.88 + 0.24 * rockFine.g;',
+          // detail transfer (brief §6.3): the rock's crack detail
+          // modulates the ground colour on faces, so cliffs keep
+          // their colour but gain real rock texture — kills smear
+          'diffuseColor.rgb *= mix(1.0, 0.45 + 0.85 * rockDet.g, rockW * 0.9);',
+          'diffuseColor.rgb = mix(diffuseColor.rgb, rockCol, rockW);',
+          // scree band: brown-grey broken ground on the mid slopes,
+          // the transition real mountains show between forest and rock
+          'float screeW = smoothstep(100.0, 210.0, vWPos.y) * (1.0 - rockW) * 0.38;',
+          'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.27, 0.205) * (0.75 + 0.5 * eGrain), screeW);',
+          // worn bare-earth patches where the macro noise peaks and
+          // the ground is not rock: brown soil showing through
+          'float dirtW = smoothstep(0.60, 0.78, eMacro) * (1.0 - rockW) * 0.45;',
+          'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.235, 0.155) * (0.8 + 0.4 * eGrain), dirtW);',
+          // farmland patchwork on the destination plain (the valley
+          // floor in Fadil reference photo): ~85 m fields in varied
+          // greens/browns with darker borders, flat low ground only
+          // grid rotated ~20 deg and borders kept soft: real fields
+          // are irregular — a perfect axis grid reads as a board game
+          'vec2 fuv0 = vWPos.xz / 85.0;',
+          'vec2 fuv = vec2(fuv0.x * 0.94 - fuv0.y * 0.34, fuv0.x * 0.34 + fuv0.y * 0.94);',
+          'vec2 fcell = floor(fuv);',
+          'float fh = texture2D(noiseMap, (fcell + 0.5) * 0.0173).r;',
+          'vec3 fieldCol = mix(vec3(0.135, 0.175, 0.07), vec3(0.21, 0.20, 0.095), smoothstep(0.3, 0.7, fh));',
+          'fieldCol = mix(fieldCol, vec3(0.185, 0.145, 0.08), step(0.78, fh));',
+          'vec2 fpos = fract(fuv);',
+          'float fborder = min(min(fpos.x, 1.0 - fpos.x), min(fpos.y, 1.0 - fpos.y));',
+          'fieldCol *= 0.88 + 0.12 * smoothstep(0.0, 0.16, fborder);',
+          'float fMask = smoothstep(950.0, 550.0, distance(vWPos.xz, vec2(200.0, 2600.0))) * (1.0 - rockW) * smoothstep(60.0, 30.0, vWPos.y) * step(6.0, vWPos.y);',
+          'diffuseColor.rgb = mix(diffuseColor.rgb, fieldCol * (0.8 + 0.4 * eGrain), fMask * 0.48);'
         ].join('\n'));
     };
     const terrain = new THREE.Mesh(tGeo, terrainMat);
@@ -712,7 +728,7 @@ SA.World = (function () {
       return rw;
     }
     buildStrip(RUNWAY, true);
-    // single-strip world: B is the same pad as A, no second strip mesh
+    buildStrip(RUNWAY_B, false);
 
     // Dedicated river water: deep teal base, soft mottling, flow streaks
     // running along U (the ribbon's length axis) and foam flecks near the
@@ -757,8 +773,93 @@ SA.World = (function () {
     // River: a ribbon following the valley centreline down to the sea —
     // valleys read instantly once water threads the floor, and the ribbon
     // doubles as a visual guide for the ring route.
-    // no ribbon river in the Liwu world: the satellite drape
-    // carries the real river; the old ribbon floated off-channel.
+    (function buildRiver() {
+      const pts = [];
+      for (let i = 0; i < VALLEY.length - 1; i++) {
+        const a = VALLEY[i], b = VALLEY[i + 1];
+        const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const steps = Math.max(2, Math.round(segLen / 40));
+        for (let sIdx = 0; sIdx < steps; sIdx++) {
+          const t = sIdx / steps;
+          pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+      }
+      pts.push([VALLEY[VALLEY.length - 1][0], VALLEY[VALLEY.length - 1][1]]);
+      // the river ENDS at the lake at the valley mouth — it used to run
+      // south past (and visually across) the airfield to the sea, which
+      // Fadil called out; now it flows into the lake and stops there.
+      while (pts.length > 2 && pts[0][1] > 1180) pts.shift();
+      pts.unshift([0, 1180]);
+      // two ribbons on the valley centreline: a wide dark wet-earth bed
+      // under the water. Both are built from several cross-section points
+      // that DRAPE over the terrain (a 2-point ribbon bridged dips and
+      // left patchy, holey banks — Fadil), the width is uniform and the
+      // line follows the valley's own curve: neat, no meander noise.
+      // Water edges tuck UNDER the bed edges so the shoreline is clean.
+      function ribbon(baseHalf, lifts, uvDiv) {
+        const SEG = lifts.length - 1;
+        const verts = [], uvs = [], idx = [];
+        let distAcc = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          const q = pts[Math.min(i + 1, pts.length - 1)], r = pts[Math.max(i - 1, 0)];
+          let dx = q[0] - r[0], dz = q[1] - r[1];
+          const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+          if (i > 0) distAcc += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
+          const px = -dz, pz = dx;
+          for (let sIdx = 0; sIdx <= SEG; sIdx++) {
+            const f = sIdx / SEG;               // 0..1 across
+            const off = (f - 0.5) * 2 * baseHalf;
+            const vx = p[0] + px * off, vz = p[1] + pz * off;
+            const vy = Math.max(0.35, heightAt(vx, vz) + lifts[sIdx]);
+            verts.push(vx, vy, vz);
+            uvs.push(distAcc / uvDiv, f);
+          }
+          if (i > 0) {
+            const b0 = (i - 1) * (SEG + 1);
+            for (let sIdx = 0; sIdx < SEG; sIdx++) {
+              // winding: across first, then along — faces UP (the first
+              // cross-segment version wound them down and the river was
+              // backface-culled invisible from the air)
+              idx.push(b0 + sIdx, b0 + sIdx + 1, b0 + sIdx + SEG + 1, b0 + sIdx + 1, b0 + sIdx + SEG + 2, b0 + sIdx + SEG + 1);
+            }
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        g.setIndex(idx);
+        g.computeVertexNormals();
+        return g;
+      }
+      // no bed ribbon: Fadil pointed at the r8 frame — "like this, just
+      // widen the river". A single water ribbon, edges draped on the
+      // terrain; the wide pale bank strips were what broke the look.
+      const riverTex = riverTexture();
+      // the river gets its OWN bump instance so its ripples can stream
+      // at current speed, independent of the ocean's slow normal drift
+      const riverBump = waterNor.clone();
+      riverBump.repeat.set(1, 1);
+      riverBump.needsUpdate = true;
+      const river = new THREE.Mesh(ribbon(24, [0.35, 0.52, 0.78, 0.52, 0.35], 60), new THREE.MeshLambertMaterial({
+        color: 0x9fc4cc, map: riverTex, bumpMap: riverBump, bumpScale: 0.6, transparent: true, opacity: 0.96
+      }));
+      out.riverTex = riverTex;
+      out.riverBump = riverBump;
+      scene.add(river);
+      // the lake the river flows into at the valley mouth
+      const lakeTex = riverTex.clone(); lakeTex.repeat.set(3, 2); lakeTex.needsUpdate = true;
+      const lake = new THREE.Mesh(new THREE.CircleGeometry(1, 44), new THREE.MeshLambertMaterial({
+        color: 0x9fc4cc, map: lakeTex, transparent: true, opacity: 0.96
+      }));
+      lake.rotation.x = -Math.PI / 2;
+      lake.scale.set(LAKE.rx, LAKE.rz, 1);
+      lake.position.set(LAKE.x, LAKE.y, LAKE.z);
+      scene.add(lake);
+      out.lakeTex = lakeTex;
+    })();
+
+    // Scattered rocks on steep ground — instanced, cheap, breaks up slopes.
     (function buildRocks() {
       const geo = new THREE.DodecahedronGeometry(1, 0);
       const mat = new THREE.MeshLambertMaterial({ color: 0xd8d3c8, map: rockTex });
@@ -872,7 +973,8 @@ SA.World = (function () {
       }
       scene.add(g);
     }
-    // no bridges in the Liwu world
+    bridge(180, 500, 430, 780, 20);
+    bridge(-200, -2300, 500, -2150, 18);
 
     // Trees: placement first (shared by the cone fallback and the Blender
     // tree instancing swapped in when worldassets.glb arrives).
@@ -997,7 +1099,7 @@ SA.World = (function () {
       const sp = new THREE.Sprite(cloudMat);
       const sc = 260 + hash2(i, 7) * 420;
       sp.scale.set(sc, sc * 0.36, 1);
-      sp.position.set((hash2(i * 3.1, 1) - 0.5) * 5600, 1500 + hash2(i, 2) * 600, (hash2(5, i * 2.7) - 0.5) * 5600);
+      sp.position.set((hash2(i * 3.1, 1) - 0.5) * 7000, 430 + hash2(i, 2) * 260, (hash2(5, i * 2.7) - 0.5) * 7000);
       scene.add(sp);
     }
 
@@ -1013,7 +1115,8 @@ SA.World = (function () {
       out.boats.push({ g: g, cx: x, cz: z, r: 130 + hash2(x, z) * 160, ph: hash2(z, x) * 6.28, sp: 0.008 + hash2(x * 2, z) * 0.01 });
       return g;
     }
-    // no boats in the Liwu world (no sea inside the crop)
+    boat(1050, 1250, 0xc23b2e); boat(300, 1450, 0x2e6bc2); boat(1500, -1400, 0xe8e4da);
+    boat(-800, 2100, 0x3fae6a); boat(900, -400, 0xd98f2e);
 
     // Living world (variety stage 2, Fadil 2026-11-27): bird flocks
     // circling thermals + a smoke column over the volcano crater.
@@ -1022,9 +1125,9 @@ SA.World = (function () {
     (function buildBirds() {
       const birdMat = new THREE.MeshLambertMaterial({ color: 0x23282c });
       const centres = [
-        { x: -600, y: 330, z: -1250, r: 110 },  // over the Liwu mid-valley
-        { x: -1700, y: 520, z: -1350, r: 130 }, // over the upper gorge
-        { x: 500, y: 320, z: -1150, r: 100 }    // over the lower valley
+        { x: 150, y: 165, z: 900, r: 120 },   // valley mouth thermal
+        { x: -30, y: 95, z: 1235, r: 85 },    // over the lake
+        { x: 600, y: 205, z: 900, r: 140 }    // over the town shoulder
       ];
       centres.forEach(function (c, fi) {
         const flock = { c: c, birds: [] };
@@ -1061,7 +1164,6 @@ SA.World = (function () {
         out.smoke.push({ sp: sp, age: i / 26 });
       }
     })();
-    out.smoke.forEach(function (s) { s.sp.visible = false; }); out.smoke.length = 0; // no volcano in the Liwu world
 
     // Blender world assets: swap fallback town/trees for the modelled ones.
     if (THREE.GLTFLoader) {
