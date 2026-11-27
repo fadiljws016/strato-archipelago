@@ -101,7 +101,7 @@ SA.World = (function () {
     // crag: ridged noise that only bites on high ground
     const crag = smoothstep(90, 320, h);
     h += (ridged(x * 0.004, z * 0.004) - 0.5) * 135 * crag;
-    h += (ridged(x * 0.016, z * 0.016) - 0.5) * 30 * crag;
+    h += (ridged(x * 0.016, z * 0.016) - 0.5) * 38 * crag;
     h += (ridged(x * 0.045, z * 0.045) - 0.5) * 10 * crag;
     // volcano cone sharpening + crater (dip wider than the cone core)
     const vc = gauss(x, z, -1400, -1600, 340);
@@ -361,9 +361,16 @@ SA.World = (function () {
     tGeo.rotateX(-Math.PI / 2);
     const tp = tGeo.attributes.position;
     const tCols = [];
-    const cSand = new THREE.Color(0xb3a077), cGrass = new THREE.Color(0x57683d),
-      cForest = new THREE.Color(0x33502e), cRock = new THREE.Color(0x8d867c),
-      cDirt = new THREE.Color(0x6f5c40),
+    // Palette reworked 2026-11-27 (Fadil: ground still "kartun",
+    // runway asphalt praised as near-real): the asphalt works because
+    // the PHOTO carries the colour with a near-neutral multiplier.
+    // Terrain did the opposite — saturated green tints multiplied
+    // over a green photo under a ~2.9 sun = neon cartoon. Vertex
+    // colours are now pale, desaturated zone modulators ("ijo
+    // gunung": muted deep mountain green) and the photo does the rest.
+    const cSand = new THREE.Color(0xd8c9a3), cGrass = new THREE.Color(0x93a184),
+      cForest = new THREE.Color(0x66785c), cRock = new THREE.Color(0xbdbab2),
+      cDirt = new THREE.Color(0xa8906c),
       cSnow = new THREE.Color(0xe8ecec), cSea = new THREE.Color(0x155e75), tmp = new THREE.Color();
     for (let i = 0; i < tp.count; i++) {
       const x = tp.getX(i), z = tp.getZ(i);
@@ -414,7 +421,9 @@ SA.World = (function () {
     // Photo terrain: grass photo as the base map (vertex colours stay as
     // the macro tint), and a slope splat in the shader swaps in the rock
     // photo on steep faces, projected sideways so cliffs don't stretch.
-    const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: grassTex, bumpMap: grassNor, bumpScale: 1.15 });
+    // material colour 0x808080 compensates the strong sun so the
+    // photo tones land near their real values instead of blowing out
+    const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: grassTex, bumpMap: grassNor, bumpScale: 1.15, color: 0x808080 });
     terrainMat.onBeforeCompile = function (sh) {
       sh.uniforms.rockMap = { value: rockTex };
       sh.uniforms.noiseMap = { value: noiseTex };
@@ -436,8 +445,10 @@ SA.World = (function () {
           'float eGrain = texture2D(noiseMap, vWPos.xz * 0.045).r;',
           'diffuseColor.rgb *= 0.78 + 0.30 * eMacro + 0.14 * eGrain;',
           'float rockW = smoothstep(0.30, 0.48, 1.0 - normalize(vWNorm).y);',
-          // high ground reads as rock even where it is not steep
-          'rockW = max(rockW, smoothstep(240.0, 430.0, vWPos.y) * 0.45);',
+          // high ground reads as rock even where it is not steep —
+          // strengthened: real mountains (Fadil reference photo) are
+          // mostly exposed rock/scree up top, forest only low down
+          'rockW = max(rockW, smoothstep(170.0, 360.0, vWPos.y) * 0.8);',
           'vec3 anW = abs(normalize(vWNorm));',
           'vec2 ruvD = anW.x > anW.z ? vWPos.zy * 0.03 : vWPos.xz * 0.03;',
           'vec2 ruvM = anW.x > anW.z ? vWPos.zy * 0.004 : vWPos.xz * 0.004;',
@@ -448,6 +459,10 @@ SA.World = (function () {
           'vec3 rockCol = mix(rockMac.rgb, rockDet.rgb, 0.55) * (0.82 + 0.36 * rockMac.g) * vec3(0.93, 0.89, 0.83);',
           'rockCol *= 0.88 + 0.24 * rockFine.g;',
           'diffuseColor.rgb = mix(diffuseColor.rgb, rockCol, rockW);',
+          // scree band: brown-grey broken ground on the mid slopes,
+          // the transition real mountains show between forest and rock
+          'float screeW = smoothstep(100.0, 210.0, vWPos.y) * (1.0 - rockW) * 0.38;',
+          'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.27, 0.205) * (0.75 + 0.5 * eGrain), screeW);',
           // worn bare-earth patches where the macro noise peaks and
           // the ground is not rock: brown soil showing through
           'float dirtW = smoothstep(0.60, 0.78, eMacro) * (1.0 - rockW) * 0.45;',
@@ -981,6 +996,11 @@ SA.World = (function () {
         bushSpots.push({ x: x, z: z, h: h - 1.4, s: 0.48 + hash2(x * 2.2, z) * 0.3, rot: hash2(z, x * 1.7) * 6.28, pine: false });
       }
     }
+    // Trees OFF (Fadil 2026-11-27, reference photo): the modelled
+    // trees read as toys against the terrain; in his reference the
+    // forest IS the mountain surface — green texture with brown
+    // earth patches. Flip to true to bring the instanced trees back.
+    const SHOW_TREES = false;
     const treeFallback = new THREE.Group();
     {
       const trees = new THREE.InstancedMesh(new THREE.ConeGeometry(4.6, 13, 6), M.foliage, treeSpots.length);
@@ -995,7 +1015,7 @@ SA.World = (function () {
       }
       treeFallback.add(trees); treeFallback.add(trunkM);
     }
-    scene.add(treeFallback);
+    if (SHOW_TREES) scene.add(treeFallback);
 
     // Clouds: soft billboard puffs.
     const cloudTex = makeCloudTexture();
@@ -1139,11 +1159,11 @@ SA.World = (function () {
         }
         const spotsA = treeSpots.filter(function (s) { return !s.pine; });
         const spotsB = treeSpots.filter(function (s) { return s.pine; });
-        const made = [
+        const made = SHOW_TREES ? [
           instanced('TreeA_trunk', spotsA), instanced('TreeA_canopy', spotsA),
           instanced('TreeB_trunk', spotsB), instanced('TreeB_canopy', spotsB),
           instanced('TreeA_canopy', bushSpots)
-        ];
+        ] : [];
         if (made[0] || made[2]) scene.remove(treeFallback);
       }, undefined, function (err) {
         if (window.console) console.error('worldassets.glb failed to load', err);
