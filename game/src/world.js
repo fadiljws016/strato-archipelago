@@ -168,16 +168,22 @@ SA.World = (function () {
     // Fog pushed far out, palette desaturated, procedural detail textures
     // multiplied over the terrain and sea so no large surface reads flat.)
     scene.fog = new THREE.Fog(0x9fb9cc, 1700, 7800);
+    out.fog = scene.fog;
     const skyGeo = new THREE.SphereGeometry(9000, 24, 12);
-    const skyCols = [];
-    const pos = skyGeo.attributes.position;
-    const top = new THREE.Color(0x1d4e89), mid = new THREE.Color(0x6393c4), low = new THREE.Color(0xe6b47e);
-    for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i) / 9000;
-      const c = y > 0.14 ? mid.clone().lerp(top, smoothstep(0.14, 1, y)) : low.clone().lerp(mid, smoothstep(-0.04, 0.14, y));
-      skyCols.push(c.r, c.g, c.b);
+    // Sky repaint per atmosphere preset (variety pass 2026-11-27):
+    // the gradient colours live in a vertex attribute we can rewrite.
+    function paintSky(topHex, midHex, lowHex) {
+      const top = new THREE.Color(topHex), mid = new THREE.Color(midHex), low = new THREE.Color(lowHex);
+      const posA = skyGeo.attributes.position;
+      const cols = [];
+      for (let i = 0; i < posA.count; i++) {
+        const y = posA.getY(i) / 9000;
+        const c = y > 0.14 ? mid.clone().lerp(top, smoothstep(0.14, 1, y)) : low.clone().lerp(mid, smoothstep(-0.04, 0.14, y));
+        cols.push(c.r, c.g, c.b);
+      }
+      skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     }
-    skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(skyCols, 3));
+    paintSky(0x1d4e89, 0x6393c4, 0xe6b47e);
     const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
     scene.add(sky);
 
@@ -191,8 +197,30 @@ SA.World = (function () {
     sun.shadow.bias = -0.0006;
     scene.add(sun); scene.add(sun.target);
     out.sun = sun;
-    scene.add(new THREE.HemisphereLight(0xa9c4de, 0x3d5a43, 0.48));
+    out.sunOffset = { x: -950, y: 780, z: -340 };
+    out.hemi = new THREE.HemisphereLight(0xa9c4de, 0x3d5a43, 0.48); scene.add(out.hemi);
     const amb = new THREE.AmbientLight(0xfff2dd, 0.12); scene.add(amb);
+    out.amb = amb;
+
+    // Per-course atmosphere (variety stage 1, Fadil 2026-11-27: the
+    // game felt monotonous flying the same light everywhere). Sun
+    // offset length stays ~1270-1550 so the 2600 shadow camera holds.
+    const ATMOS = {
+      morning: { sky: [0x1d4e89, 0x6393c4, 0xe6b47e], fog: 0x9fb9cc, fogNear: 1700, fogFar: 7800, sun: 0xffd9a8, sunI: 2.9, off: [-950, 780, -340], hemiSky: 0xa9c4de, hemiGnd: 0x3d5a43, hemiI: 0.48, amb: 0xfff2dd, ambI: 0.12 },
+      midday: { sky: [0x2a5ea8, 0x74a7d8, 0xdfe9ee], fog: 0xa8c4d8, fogNear: 2000, fogFar: 8800, sun: 0xfff3e0, sunI: 3.1, off: [-450, 1150, -300], hemiSky: 0xbdd5ea, hemiGnd: 0x47634d, hemiI: 0.52, amb: 0xffffff, ambI: 0.14 },
+      golden: { sky: [0x2c4a7c, 0x7d94c0, 0xffb45e], fog: 0xcfa37e, fogNear: 1500, fogFar: 7200, sun: 0xff9a3c, sunI: 2.7, off: [-1500, 330, 180], hemiSky: 0xd9b48f, hemiGnd: 0x4a4238, hemiI: 0.42, amb: 0xffd9a8, ambI: 0.12 },
+      storm: { sky: [0x3d4a56, 0x67737e, 0x9aa0a2], fog: 0x8b979e, fogNear: 750, fogFar: 4600, sun: 0xb8c4cc, sunI: 1.5, off: [-500, 950, -700], hemiSky: 0x9fb0ba, hemiGnd: 0x39423c, hemiI: 0.42, amb: 0xcfd8dc, ambI: 0.16 }
+    };
+    out.setAtmosphere = function (name) {
+      const p = ATMOS[name] || ATMOS.morning;
+      paintSky(p.sky[0], p.sky[1], p.sky[2]);
+      out.fog.color.setHex(p.fog); out.fog.near = p.fogNear; out.fog.far = p.fogFar;
+      out.sun.color.setHex(p.sun); out.sun.intensity = p.sunI;
+      out.sunOffset = { x: p.off[0], y: p.off[1], z: p.off[2] };
+      out.hemi.color.setHex(p.hemiSky); out.hemi.groundColor.setHex(p.hemiGnd); out.hemi.intensity = p.hemiI;
+      out.amb.color.setHex(p.amb); out.amb.intensity = p.ambI;
+      out.atmoName = name;
+    };
 
     // Procedural detail textures (canvas): speckle/blotch ground + streaked sea.
     function groundTexture() {
