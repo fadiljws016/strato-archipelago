@@ -301,8 +301,8 @@ SA.World = (function () {
       t.anisotropy = 4;
       return t;
     }
-    const grassTex = loadTex('grass_diff.jpg', 220, 220);
-    const grassNor = loadTex('grass_nor.jpg', 220, 220, false);
+    const grassTex = loadTex('grass_diff.jpg', 330, 330);
+    const grassNor = loadTex('grass_nor.jpg', 330, 330, false);
     const rockTex = loadTex('rock_diff.jpg', 1, 1);
     const asphaltTex = loadTex('asphalt_diff.jpg', 1, 26);
     const asphaltNor = loadTex('asphalt_nor.jpg', 1, 26, false);
@@ -320,13 +320,16 @@ SA.World = (function () {
     scene.add(ocean);
 
     // Terrain mesh from heightAt, vertex-coloured by height/slope.
-    const SEG = 256, SIZE = WORLD + 1600;
+    // SEG 448 (was 256): finer cells so slopes shade smoothly instead
+    // of showing the mesh grid (Fadil 2026-11-27: "masih banyak kotak
+    // kotak nya keliatan, perhalus semua permukaannya").
+    const SEG = 448, SIZE = WORLD + 1600;
     const tGeo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
     tGeo.rotateX(-Math.PI / 2);
     const tp = tGeo.attributes.position;
     const tCols = [];
-    const cSand = new THREE.Color(0xb3a077), cGrass = new THREE.Color(0x5c7040),
-      cForest = new THREE.Color(0x33502e), cRock = new THREE.Color(0xcfc9bd),
+    const cSand = new THREE.Color(0xb3a077), cGrass = new THREE.Color(0x57683d),
+      cForest = new THREE.Color(0x33502e), cRock = new THREE.Color(0x8d867c),
       cSnow = new THREE.Color(0xe8ecec), cSea = new THREE.Color(0x155e75), tmp = new THREE.Color();
     for (let i = 0; i < tp.count; i++) {
       const x = tp.getX(i), z = tp.getZ(i);
@@ -351,7 +354,13 @@ SA.World = (function () {
         const band = Math.sin(h * 0.055 + fbm(x * 0.003, z * 0.003) * 5.0);
         if (band > 0.55) tmp.multiplyScalar(0.88);
       }
-      else if (h > 430) tmp.copy(cRock).lerp(cSnow, smoothstep(500, 640, h));
+      else if (h > 300) {
+        // high ground turns rocky like a real mountain: forest thins
+        // into grey-brown rock well below the snow line
+        tmp.copy(cForest).lerp(cRock, smoothstep(300, 430, h));
+        tmp.multiplyScalar(0.88 + ridged(x * 0.02, z * 0.02) * 0.24);
+        if (h > 500) tmp.lerp(cSnow, smoothstep(500, 640, h));
+      }
       else if (h > 60) tmp.copy(cGrass).lerp(cForest, smoothstep(60, 130, h));
       else tmp.copy(cGrass).lerp(cForest, fbm(x * 0.004, z * 0.004));
       tCols.push(tmp.r, tmp.g, tmp.b);
@@ -371,13 +380,19 @@ SA.World = (function () {
         .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;\nuniform sampler2D rockMap;')
         .replace('#include <map_fragment>', [
           '#include <map_fragment>',
+          // world-scale detail sample of the same grass photo breaks
+          // the visible tiling grid (the "kotak-kotak" quilt)
+          'vec3 gDet = texture2D(map, vWPos.xz * 0.013).rgb;',
+          'diffuseColor.rgb *= 0.80 + 0.40 * gDet.g;',
           'float rockW = smoothstep(0.30, 0.48, 1.0 - normalize(vWNorm).y);',
+          // high ground reads as rock even where it is not steep
+          'rockW = max(rockW, smoothstep(240.0, 430.0, vWPos.y) * 0.45);',
           'vec3 anW = abs(normalize(vWNorm));',
           'vec2 ruvD = anW.x > anW.z ? vWPos.zy * 0.03 : vWPos.xz * 0.03;',
           'vec2 ruvM = anW.x > anW.z ? vWPos.zy * 0.004 : vWPos.xz * 0.004;',
           'vec4 rockDet = texture2D(rockMap, ruvD);',
           'vec4 rockMac = texture2D(rockMap, ruvM);',
-          'vec3 rockCol = mix(rockMac.rgb, rockDet.rgb, 0.55) * (0.82 + 0.36 * rockMac.g);',
+          'vec3 rockCol = mix(rockMac.rgb, rockDet.rgb, 0.55) * (0.82 + 0.36 * rockMac.g) * vec3(0.93, 0.89, 0.83);',
           'diffuseColor.rgb = mix(diffuseColor.rgb, rockCol, rockW);'
         ].join('\n'));
     };
@@ -825,6 +840,12 @@ SA.World = (function () {
         if (h < 6 || h > 380) continue;
         if (Math.abs(x - RUNWAY.x) < 130 && Math.abs(z - RUNWAY.z) < 620) continue;
         if (Math.abs(x - 600) < 300 && Math.abs(z - 900) < 300) continue;
+        // destination area stays open (Fadil 2026-11-27: "di area
+        // akhir ini jangan terlalu banyak pepohonan"): no trees in
+        // the city block, and only ~1 in 10 survives on the plain
+        if (Math.abs(x - 150) < 460 && z > 2400 && z < 3050) continue;
+        const ddx = (x - 200) / 1250, ddz = (z - 2600) / 1050;
+        if (ddx * ddx + ddz * ddz < 1 && hash2(x * 7.1, z * 7.1) > 0.10) continue;
         const ldxS = (x - LAKE.x) / (LAKE.rx + 25), ldzS = (z - LAKE.z) / (LAKE.rz + 25);
         if (ldxS * ldxS + ldzS * ldzS < 1) continue; // no trees in the lake
         const vi = valleyInfo(x, z);
@@ -893,6 +914,9 @@ SA.World = (function () {
         if (h < 6 || h > 170) continue;
         if (Math.abs(x - RUNWAY.x) < 120 && Math.abs(z - RUNWAY.z) < 600) continue;
         if (Math.abs(x - 600) < 280 && Math.abs(z - 900) < 280) continue;
+        if (Math.abs(x - 150) < 460 && z > 2400 && z < 3050) continue;
+        const bdx = (x - 200) / 1250, bdz = (z - 2600) / 1050;
+        if (bdx * bdx + bdz * bdz < 1 && hash2(x * 5.3, z * 5.3) > 0.15) continue;
         if (valleyInfo(x, z).d < 40) continue;
         const lcB = runwayLocal(RUNWAY_B, x, z);
         if (Math.abs(lcB.v) < 90 && Math.abs(lcB.u) < 560) continue;
