@@ -132,7 +132,7 @@ SA.Aircraft = (function () {
     };
   }
   const P = {
-    maxThrustSpeed: 96, idleDrag: 0.011, baseDrag: 0.0035,
+    maxThrustSpeed: 96, idleDrag: 0.011, baseDrag: 0.035,
     flapDrag: [0, 0.004, 0.010], flapStall: [26, 22.5, 19],
     gearDrag: 0.006, rollRate: 1.55, pitchRate: 0.85,
     maxPitch: 0.42, minPitch: -0.5
@@ -181,7 +181,13 @@ SA.Aircraft = (function () {
 
     // speed: thrust vs drag vs gravity along the flight path
     const drag = P.baseDrag + P.idleDrag * (1 - st.throttle) + P.flapDrag[st.flaps] + (st.gearDown ? P.gearDrag : 0);
-    let accel = st.throttle * 15.5 - drag * st.speed * st.speed * 0.055 - Math.sin(st.pitch) * 8.6;
+    // Thrust/drag rebalanced 2026-11-27 (Fadil playtest: "kekencengan,
+    // terbangnya terlalu rendah"). Old pair (15.5 / baseDrag 0.0035)
+    // gave a ~284 m/s full-throttle terminal — rocket, not a twin-prop.
+    // Now: Vmax clean ≈ 72 m/s (140 kt), cruise ≈ 53 m/s at 60%
+    // throttle, and enough excess thrust to hold a real climb at
+    // 45 m/s / pitch 0.30 instead of skimming the terrain.
+    let accel = st.throttle * 10 - drag * st.speed * st.speed * 0.055 - Math.sin(st.pitch) * 8.6;
     if (st.onGround) accel -= ctrl.brake ? 7.5 : 0.35; // rolling friction / brakes
     st.speed = Math.max(0, st.speed + accel * dt);
     if (st.onGround && st.throttle === 0 && st.speed < 0.4) st.speed = 0;
