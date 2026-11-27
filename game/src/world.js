@@ -85,6 +85,11 @@ SA.World = (function () {
     h += gauss(x, z, 1250, 2350, 470) * 150;   // SE headland
     h += gauss(x, z, 1350, 1450, 460) * 160;   // E headland
     h += gauss(x, z, 1350, 800, 430) * 190;    // NE hill
+    // low land lift behind the home runway (Fadil 2026-11-27: tall
+    // buildings directly BEHIND the strip, not on the far shore) —
+    // raises the coast S of the field to ~10-16 m so the tower
+    // cluster has ground; tail at the strip itself is ~0.06 m.
+    h += gauss(x, z, 160, 2680, 400) * 15;
     const land = smoothstep(0, 26, h);
     h += (fbm(x * 0.0016, z * 0.0016) - 0.5) * 46 * land;   // rolling detail
     h += (fbm(x * 0.012, z * 0.012) - 0.5) * 3.2 * land;     // fine detail
@@ -729,6 +734,30 @@ SA.World = (function () {
         const bh = heightAt(bx, bz);
         if (bh < 5) continue;
         const hgt = 10 + hash2(bx, bz) * 26;
+        buildingSpots.push({ x: bx, z: bz, y: bh, h: hgt, v: bi++ % 6, rot: (hash2(bz * 3, bx) - 0.5) * 0.35 });
+        const b = new THREE.Mesh(new THREE.BoxGeometry(26, hgt, 26), M.building[bi % M.building.length]);
+        b.position.set(bx, bh + hgt / 2 - 1, bz);
+        town.add(b);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(28, 2, 28), M.roof);
+        roof.position.set(bx, bh + hgt, bz); town.add(roof);
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(20, hgt * 0.7),
+          new THREE.MeshBasicMaterial({ color: 0xffd98c, transparent: true, opacity: 0.28 + hash2(bz, bx) * 0.3 }));
+        win.position.set(bx, bh + hgt / 2, bz - 13.2); win.rotation.y = Math.PI;
+        town.add(win);
+      }
+    }
+    // Tower cluster directly behind the home runway (Fadil
+    // 2026-11-27, replacing the deleted shore cluster): tall
+    // buildings just past the south threshold, offset east of the
+    // extended centreline so the approach corridor stays clear.
+    for (let gx = -2; gx <= 2; gx++) {
+      for (let gz = -1; gz <= 1; gz++) {
+        if (hash2(gx * 4.3, gz * 8.1) < 0.15) continue;
+        const bx = 240 + gx * 62 + (hash2(gx * 3, gz) - 0.5) * 14;
+        const bz = 2680 + gz * 62 + (hash2(gz, gx * 3) - 0.5) * 14;
+        const bh = heightAt(bx, bz);
+        if (bh < 5) continue;
+        const hgt = 28 + hash2(bx * 1.7, bz) * 36;
         buildingSpots.push({ x: bx, z: bz, y: bh, h: hgt, v: bi++ % 6, rot: (hash2(bz * 3, bx) - 0.5) * 0.35 });
         const b = new THREE.Mesh(new THREE.BoxGeometry(26, hgt, 26), M.building[bi % M.building.length]);
         b.position.set(bx, bh + hgt / 2 - 1, bz);
