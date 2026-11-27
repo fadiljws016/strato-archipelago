@@ -11,10 +11,15 @@ SA.Rings = (function () {
       // Fadil's concept (2026-11-27): start at the mountain strip, thread
       // the winding valley squeezed between the ridges, land at home field.
       name: 'VALLEY RUN', sub: 'Mountain strip to home field through the winding pass',
-      par: 175, wind: 7, from: 'B', to: 'A',
+      par: 260, wind: 7, from: 'B', to: 'A',
       rings: [
         [-1620, 215, -950], [-1280, 240, -1180], [-680, 180, -980], [-350, 150, -650],
-        [-140, 140, -380], [-200, 120, 50], [-260, 110, 480], [-120, 95, 950], [0, 75, 1250]
+        [-140, 140, -380], [-200, 120, 50], [-260, 110, 480], [-120, 95, 950], [0, 75, 1250],
+        // Southern loop (added 2026-11-27, Fadil playtest: course felt
+        // too short/monotonous): climb the east shoulder over the town,
+        // long west traverse across the lake mouth, then descend home.
+        // Ring heights node-measured vs heightAt: clearances 63/63/63 m.
+        [420, 165, 1450], [620, 205, 1080], [-700, 200, 1350]
       ]
     },
     {
