@@ -79,12 +79,12 @@ SA.World = (function () {
     // it W/S/E/NE with the valley mouth (N/NW) and the sea lane (S
     // centre) left open. Tails at the southern-loop rings and the
     // town verified ≤ ~2 m, so no ring clearance changes.
-    h += gauss(x, z, -1450, 1750, 450) * 170;  // W headland
-    h += gauss(x, z, -1100, 2650, 480) * 130;  // SW island hill
-    h += gauss(x, z, 150, 3350, 550) * 110;    // S backdrop island
-    h += gauss(x, z, 1250, 2350, 470) * 150;   // SE headland
-    h += gauss(x, z, 1350, 1450, 460) * 160;   // E headland
-    h += gauss(x, z, 1350, 800, 430) * 190;    // NE hill
+    h += gauss(x, z, -1450, 1750, 450) * 300;  // W headland
+    h += gauss(x, z, -1100, 2650, 480) * 230;  // SW island hill
+    h += gauss(x, z, 150, 3350, 550) * 170;    // S backdrop island
+    h += gauss(x, z, 1250, 2350, 470) * 260;   // SE headland
+    h += gauss(x, z, 1350, 1450, 460) * 280;   // E headland
+    h += gauss(x, z, 1350, 800, 430) * 300;    // NE hill
     // Destination plain (Fadil 2026-11-27, reference image): the sea
     // behind the home runway becomes FLAT LAND carrying the tower
     // city, and a southern hill range closes the basin ring behind
@@ -92,9 +92,9 @@ SA.World = (function () {
     // broad and gentle; the strip flattening still pins the field
     // to 12.0 and the lake carve (applied later) keeps the lake.
     h += gauss(x, z, 450, 2750, 950) * 26;     // the plain itself
-    h += gauss(x, z, 500, 3450, 520) * 210;    // S range, behind the city
-    h += gauss(x, z, -500, 3200, 500) * 170;   // SW range
-    h += gauss(x, z, 1250, 3050, 480) * 180;   // SE range
+    h += gauss(x, z, 500, 3450, 520) * 300;    // S range, behind the city
+    h += gauss(x, z, -500, 3200, 500) * 260;   // SW range
+    h += gauss(x, z, 1250, 3050, 480) * 280;   // SE range
     const land = smoothstep(0, 26, h);
     h += (fbm(x * 0.0016, z * 0.0016) - 0.5) * 46 * land;   // rolling detail
     h += (fbm(x * 0.012, z * 0.012) - 0.5) * 3.2 * land;     // fine detail
